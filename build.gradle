@@ -1,0 +1,36 @@
+plugins { id 'java' }
+version = '0.5.2'
+repositories {
+    maven { url = uri('https://repo.runelite.net'); content { includeGroupAndSubgroups 'net.runelite' } }
+    mavenCentral()
+}
+def rl = 'net.runelite:client:latest.release'
+dependencies {
+    compileOnly rl
+    testImplementation rl
+    testRuntimeOnly 'net.runelite:jshell:latest.release'
+}
+tasks.withType(JavaCompile).configureEach { options.release = 11 }
+tasks.register('verifyLabels', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'neutral.LabelTests'
+}
+check.dependsOn verifyLabels
+tasks.register('run', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'neutral.DevLauncher'
+    jvmArgs '-ea'
+    args '--developer-mode'
+}
+
+// LabelTests runs as a Java main, not through JUnit. Keep future JUnit tests discoverable.
+tasks.named('test') {
+    dependsOn verifyLabels
+    exclude 'neutral/LabelTests*.class', 'neutral/DevLauncher.class'
+}
+tasks.named('jar') {
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
