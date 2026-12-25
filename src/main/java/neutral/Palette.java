@@ -9,9 +9,16 @@ final class Palette
     static final int OFF = -1;
     static final int ORANGE = 0xff981f;
     private static final Pattern TAG = Pattern.compile("<col=((?:ff)?[0-9a-f]{1,6})>", Pattern.CASE_INSENSITIVE);
+    private static final Pattern INK = Pattern.compile("<col=(?:0x|#)?([0-9a-f]{1,8})>", Pattern.CASE_INSENSITIVE);
     final int orange, yellow, blue, cyan, green, red, tips;
     final int bank, opacity;
     final boolean questStatus;
+    int hover = OFF, full = OFF;
+    int diaryNew = OFF, diaryActive = OFF, diaryDone = OFF;
+    int offline = OFF, otherWorld = OFF, sameWorld = OFF;
+    java.util.Map<String,Integer> individual = java.util.Collections.emptyMap();
+
+    private static int rgb(java.awt.Color value) { return value.getRGB() & 0xffffff; }
 
     Palette(int orange, int yellow, int blue, int cyan, int tips, boolean questStatus)
     {
@@ -41,20 +48,37 @@ final class Palette
 
     static Palette read(NeutralConfig c)
     {
-        return new Palette(c.textEnabled() ? c.text().getRGB() & 0xffffff : OFF,
+        Palette p = new Palette(c.textEnabled() ? c.text().getRGB() & 0xffffff : OFF,
             c.yellowEnabled() ? c.yellow().getRGB() & 0xffffff : OFF,
             c.blueEnabled() ? c.blue().getRGB() & 0xffffff : OFF,
             c.cyanEnabled() ? c.cyan().getRGB() & 0xffffff : OFF,
             c.greenEnabled() ? c.green().getRGB() & 0xffffff : OFF,
             c.redEnabled() ? c.red().getRGB() & 0xffffff : OFF,
-            c.tipsEnabled() ? c.tips().getRGB() & 0xffffff : OFF, c.questStatus(),
+            c.tipsEnabled() ? c.tips().getRGB() & 0xffffff : OFF, true,
             c.bankEnabled() ? c.bank().getRGB() & 0xffffff : OFF, c.opacity());
+        if (c.hoverEnabled()) p.hover = rgb(c.hover());
+        if (c.orbs()) p.full = rgb(c.full());
+        if (c.diaries())
+        {
+            p.diaryNew = rgb(c.diaryNew());
+            p.diaryActive = rgb(c.diaryActive());
+            p.diaryDone = rgb(c.diaryDone());
+        }
+        if (c.friends())
+        {
+            p.offline = rgb(c.offline());
+            p.otherWorld = rgb(c.otherWorld());
+            p.sameWorld = rgb(c.sameWorld());
+        }
+        if (c.individual()) p.individual = Assignments.parse(c.assignments());
+        return p;
     }
 
     boolean accepts(int id)
     {
         int group = id >>> 16;
-        return group != InterfaceID.PM_CHAT && (group != InterfaceID.CHATBOX || tab(id));
+        return group != InterfaceID.IGNORE && group != InterfaceID.CHATCHANNEL_CURRENT
+            && group != InterfaceID.PM_CHAT && (group != InterfaceID.CHATBOX || tab(id));
     }
 
     static boolean tab(int id)
@@ -79,6 +103,18 @@ final class Palette
         }
     }
 
+    static boolean bankWidget(int id)
+    {
+        int group = id >>> 16;
+        return group == InterfaceID.BANKMAIN || group == InterfaceID.BANKSIDE;
+    }
+
+    static boolean orangeInk(int color)
+    {
+        return color == ORANGE || color == 0xff9933 || color == 0xff9800
+            || color == 0xffb83f || color == 0xff9040;
+    }
+
     int bankColor()
     {
         return bank == OFF ? orange : bank;
@@ -87,7 +123,8 @@ final class Palette
     boolean inactive()
     {
         return bank == OFF && orange == OFF && yellow == OFF && blue == OFF && cyan == OFF
-            && green == OFF && red == OFF && tips == OFF;
+            && green == OFF && red == OFF && tips == OFF
+            && full == OFF && diaryNew == OFF && offline == OFF;
     }
 
     static boolean journal(int group)
@@ -95,7 +132,7 @@ final class Palette
         return group == InterfaceID.QUESTLIST || group == InterfaceID.AREA_TASK
             || group == InterfaceID.QUESTJOURNAL || group == InterfaceID.JOURNALSCROLL
             || group == InterfaceID.QUESTJOURNAL_OVERVIEW || group == InterfaceID.QUESTSCROLL
-            || group == InterfaceID.QUESTDISPLAY;
+            || group == InterfaceID.QUESTDISPLAY || group == InterfaceID.QUESTSCROLL_SPEEDRUN;
     }
 
     private static final Pattern LEVEL = Pattern.compile("\\b(?:combat\\s+)?(?:level|lvl)\\s*[-:]\\s*(?:<[^>]+>)*[0-9]", Pattern.CASE_INSENSITIVE);
@@ -111,19 +148,23 @@ final class Palette
         int group = id >>> 16;
         if (!accepts(id)) return OFF;
         if (journal(group) && (color >>> 24) == 255) color &= 0xffffff;
+        if (Status.isOrb(id) || id == InterfaceID.Friends.LIST) return OFF;
+        if (questStatus && id == InterfaceID.AreaTask.TASKBOX) return OFF;
         if (questStatus && (id == InterfaceID.Questlist.LIST || id == InterfaceID.Questlist.TEXT_CONTAINER
             || (group == InterfaceID.AREA_TASK && id != InterfaceID.AreaTask.HEADER)))
         {
             if (color != ORANGE && color != 0xff9933 && color != 0xff9800) return OFF;
         }
+        if (journal(group) && group != InterfaceID.QUESTLIST && group != InterfaceID.AREA_TASK)
+        {
+            // Restrict shade matching to strongly saturated journal inks.
+            int r = color >>> 16 & 255, g = color >>> 8 & 255, b = color & 255;
+            if (r >= 64 && g <= r / 4 && b <= r / 4) return red;
+            if (b >= 64 && r <= b / 4 && g <= b / 4) return blue;
+        }
+        if (orangeInk(color)) return bankWidget(id) ? bankColor() : orange;
         switch (color)
         {
-            case ORANGE:
-            case 0xff9933:
-            case 0xff9800:
-            case 0xffb83f:
-            case 0xff9040:
-                return group == InterfaceID.BANKMAIN ? bankColor() : orange;
             case 0xaf6a1a: return id >>> 16 == InterfaceID.MAGIC_SPELLBOOK ? orange : OFF;
             case 0xffff00:
                 return group == InterfaceID.STATS || tab(id) || journal(group) ? yellow : OFF;
@@ -162,13 +203,16 @@ final class Palette
     String inline(int id, String text)
     {
         if (text == null || text.indexOf('<') < 0) return text;
-        Matcher m = TAG.matcher(text);
+        int group = id >>> 16;
+        boolean ink = journal(group) && group != InterfaceID.QUESTLIST && group != InterfaceID.AREA_TASK;
+        Matcher m = (ink ? INK : TAG).matcher(text);
         StringBuilder out = null;
         while (m.find())
         {
             int source = Integer.parseUnsignedInt(m.group(1), 16);
+            if (ink) source &= 0xffffff;
             int replacement = tagTitle(id, text) && m.start() == "Tag tab ".length()
-                ? (bankColor() == OFF ? ORANGE : bankColor()) : label(id, source);
+                ? bankColor() : label(id, source);
             if (replacement == OFF || replacement == source) continue;
             if (out == null) out = new StringBuilder(text.length());
             m.appendReplacement(out, tag(replacement));

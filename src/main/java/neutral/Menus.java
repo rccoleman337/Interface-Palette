@@ -15,15 +15,28 @@ final class Menus
 
     static String recolor(MenuAction action, int param, String target, Palette p)
     {
+        return recolor(action, param, target, p, null);
+    }
+
+    static boolean bankPlugin(MenuAction action, int param)
+    {
+        return Palette.bankWidget(param) && (action == MenuAction.RUNELITE || action == MenuAction.RUNELITE_LOW_PRIORITY);
+    }
+
+    private static String recolor(MenuAction action, int param, String target, Palette p, Integer individual)
+    {
         if (action == null || target == null || target.isEmpty() || target.charAt(0) != '<') return target;
         String name = action.name();
         boolean widget = action == MenuAction.CC_OP || action == MenuAction.CC_OP_LOW_PRIORITY
             || name.startsWith("ITEM_") && name.endsWith("_OPTION")
             || name.equals("ITEM_USE") || name.equals("EXAMINE_ITEM")
             || action == MenuAction.WIDGET_TARGET || name.startsWith("WIDGET_") && name.endsWith("_OPTION");
-        if (widget && !p.accepts(param)) return target;
+        boolean bank = (Palette.bankWidget(param) && widget) || bankPlugin(action, param);
+        if (widget && (!p.accepts(param) || param >>> 16 == InterfaceID.FRIENDS
+            || param >>> 16 == InterfaceID.QUESTLIST || param >>> 16 == InterfaceID.AREA_TASK
+            || Status.isOrb(param))) return target;
         Matcher m = FIRST.matcher(target);
-        if (!m.find()) return target;
+        if (!m.find() || target.contains(" -> ")) return target;
         int color = Integer.parseInt(m.group(1), 16);
         int to = Palette.OFF;
         if (name.startsWith("NPC_") || action == MenuAction.EXAMINE_NPC)
@@ -34,33 +47,47 @@ final class Menus
                 int split = target.toLowerCase(java.util.Locale.ROOT).indexOf("<col=", m.end());
                 if (split < 0 || !Palette.combatText(target.substring(split))) return target;
             }
-            if (color == 0xffff00) to = p.yellow;
+            if (color == 0xffff00) to = individual != null ? individual : p.yellow;
         }
         else if (name.startsWith("GAME_OBJECT_") || action == MenuAction.EXAMINE_OBJECT)
         {
-            if (color == 0xffff) to = p.cyan;
-            if (color == 0xff) to = p.blue;
+            if (color == 0xffff) to = individual != null ? individual : p.cyan;
+            if (color == 0xff) to = individual != null ? individual : p.blue;
         }
-        else if (widget || name.startsWith("GROUND_ITEM_") || action == MenuAction.EXAMINE_ITEM_GROUND)
+        else if (bank || widget || name.startsWith("GROUND_ITEM_") || action == MenuAction.EXAMINE_ITEM_GROUND)
         {
-            if (color == 0xff9040 || color == Palette.ORANGE || color == 0xff9933) to = p.orange;
+            if (Palette.orangeInk(color))
+                to = individual != null ? individual : (bank ? p.bankColor() : p.orange);
             if (widget && color == 0xff) to = p.blue;
             if (widget && color == 0xffff) to = p.cyan;
             if (widget && color == 0xff00) to = p.green;
             if (widget && color == 0xff0000) to = p.red;
+            if (individual != null && widget && (color == 0xffffff || color == 0 || color == 0xff
+                || color == 0xffff || color == 0xff00 || color == 0xff0000)) to = individual;
             if (Palette.combatText(target)) return target;
         }
         return to == Palette.OFF || color == to ? target : Palette.tag(to) + target.substring(m.end());
     }
 
+    private Palette lastPalette;
+
+    boolean needsRefresh(Palette p)
+    {
+        return lastPalette != p;
+    }
+
     void update(MenuEntry[] entries, Palette p)
     {
         restore(entries);
-        if (p.inactive()) return;
+        lastPalette = p;
+        if (p.inactive() && p.individual.isEmpty()) return;
         for (MenuEntry entry : entries)
         {
             String before = entry.getTarget();
-            String after = recolor(entry.getType(), entry.getParam1(), before, p);
+            if (before == null || before.isEmpty()) continue;
+            String key = p.individual.isEmpty() ? null : Assignments.key(entry);
+            Integer custom = key == null ? null : p.individual.get(key);
+            String after = recolor(entry.getType(), entry.getParam1(), before, p, custom);
             if (before != after)
             {
                 last.put(entry, new Change(entry, before, after));
@@ -72,6 +99,7 @@ final class Menus
     void clear()
     {
         last.clear();
+        lastPalette = null;
     }
 
     void restore(MenuEntry[] current)
@@ -82,6 +110,7 @@ final class Menus
             if (change != null && change.matches(entry)) entry.setTarget(change.before);
         }
         last.clear();
+        lastPalette = null;
     }
 
     private static final class Change

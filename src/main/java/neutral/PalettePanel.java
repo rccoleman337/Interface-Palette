@@ -21,9 +21,49 @@ final class PalettePanel extends PluginPanel
     private final ColorPickerManager picker;
     private RuneliteColorPicker active;
     private boolean disposed;
+    private final JLabel suspendedMessage = new JLabel("Colors Paused");
+
+    void setSuspended(boolean value)
+    {
+        suspendedMessage.setVisible(value);
+        revalidate();
+        repaint();
+    }
 
     PalettePanel(NeutralConfig c, BiConsumer<String, Object> write, ColorPickerManager picker, Runnable reset)
     {
+        // The stock grid reserves space for invisible rows. Lay out only visible controls.
+        setLayout(new GridLayout(0, 1) {
+            @Override public Dimension preferredLayoutSize(Container parent)
+            {
+                Insets border = parent.getInsets();
+                int height = border.top + border.bottom;
+                int width = 0;
+                for (Component child : parent.getComponents())
+                {
+                    if (!child.isVisible()) continue;
+                    Dimension size = child.getPreferredSize();
+                    width = Math.max(width, size.width);
+                    height += size.height + 3;
+                }
+                return new Dimension(width + border.left + border.right, height);
+            }
+
+            @Override public Dimension minimumLayoutSize(Container parent) { return preferredLayoutSize(parent); }
+
+            @Override public void layoutContainer(Container parent)
+            {
+                Insets border = parent.getInsets();
+                int top = border.top;
+                for (Component child : parent.getComponents())
+                {
+                    if (!child.isVisible()) continue;
+                    int height = child.getPreferredSize().height;
+                    child.setBounds(border.left, top, parent.getWidth() - border.left - border.right, height);
+                    top += height + 3;
+                }
+            }
+        });
         this.write = write;
         this.picker = picker;
         JButton elements = heading("Interface Elements", "Change matching interface text, menu names and chat filters. Messages keep their colors.");
@@ -34,6 +74,8 @@ final class PalettePanel extends PluginPanel
         row("Green", "green", 0x00ff00, c::greenEnabled, c::green, "Also changes progress indicators and spell names");
         row("Red", "red", 0xff0000, c::redEnabled, c::red, "Also changes warnings and unmet requirements");
         add(new JSeparator());
+        row("Menu Hover", "hover", 0xffff00, c::hoverEnabled, c::hover, "Highlight actions in the standard right-click menu.");
+        row("Overhead Chat", "overhead", 0xffff00, c::overheadEnabled, c::overhead, "Color plain player speech above characters");
         row("Tooltips", "tips", 0xffffa0, c::tipsEnabled, c::tips, "Change pale tooltip backgrounds. Use a light color for dark text.");
         JLabel percent = new JLabel();
         percent.setForeground(Color.WHITE);
@@ -41,29 +83,48 @@ final class PalettePanel extends PluginPanel
         JSlider opacity = new JSlider(0, 100, c.opacity());
         opacity.setOpaque(false);
         opacity.setToolTipText("Adjust the background only. Text stays visible.");
-        opacity.getAccessibleContext().setAccessibleName("Tooltip opacity");
+        opacity.getAccessibleContext().setAccessibleName("Tooltip Opacity");
         opacity.addChangeListener(e -> {
-            percent.setText("Tooltip opacity   " + opacity.getValue() + "%");
+            percent.setText("Tooltip Opacity   " + opacity.getValue() + "%");
             if (!opacity.getValueIsAdjusting() && opacity.getValue() != c.opacity())
                 write.accept("opacity", opacity.getValue());
         });
         readers.add(() -> {
             opacity.setEnabled(c.tipsEnabled());
             if (!opacity.getValueIsAdjusting()) opacity.setValue(c.opacity());
-            percent.setText("Tooltip opacity   " + opacity.getValue() + "%");
+            percent.setText("Tooltip Opacity   " + opacity.getValue() + "%");
         });
         add(opacity);
         add(new JSeparator());
-        row("Bank override", "bank", 0xff981f, c::bankEnabled, c::bank, "Choose a separate color for bank labels, tag titles and the divider.");
+        row("Bank Override", "bank", 0xff981f, c::bankEnabled, c::bank, "Choose a separate color for bank labels, tag titles and the divider.");
         finishSection(elements);
-        JButton options = heading("Options", "Manage the sidebar icon and quest progress colors.");
-        option("Sidebar icon", "sidebar", c::sidebar, "Show this panel in the sidebar. Re-enable it from the plugin settings gear.");
-        option("Vanilla quest list colors", "questStatus", c::questStatus, "Keep progress colors in quest and diary lists. Journal pages still use your palette.");
-        finishSection(options);
+        JButton status = heading("Status Indicators", "Unchecked categories keep their original colors.");
+        option("Resource Orbs", "orbs", c::orbs, "HP, prayer, run and special attack numbers at or above full. Lower values keep game colors.");
+        subordinate("Full / Boosted", "full", c::full, c::orbs);
         add(new JSeparator());
-        JButton defaults = new JButton("Reset to defaults");
+        option("Friends List", "friends", c::friends, "Only friend availability text");
+        subordinate("Offline", "offline", c::offline, c::friends);
+        subordinate("Different World", "otherWorld", c::otherWorld, c::friends);
+        subordinate("Same World", "sameWorld", c::sameWorld, c::friends);
+        add(new JSeparator());
+        option("Achievement Diaries", "diaries", c::diaries, "Match area names and task counts by progress. Bars keep game colors.");
+        subordinate("Not Started", "diaryNew", c::diaryNew, c::diaries);
+        subordinate("In Progress", "diaryActive", c::diaryActive, c::diaries);
+        subordinate("Completed", "diaryDone", c::diaryDone, c::diaries);
+        finishSection(status);
+        JButton options = heading("Options", "Sidebar, individual colors and shortcut.");
+        option("Sidebar Icon", "sidebar", c::sidebar, "Show this panel in the sidebar. Re-enable it from the plugin settings gear.");
+        option("Individual Recoloring", "individual", c::individual, "Shift + right-click an item, NPC or object to assign or reset its menu color.");
+        shortcut(c);
+        finishSection(options);
+        suspendedMessage.setForeground(new Color(0xcdb2fb));
+        suspendedMessage.setToolTipText("Use Toggle Plugin again to restore your palette.");
+        suspendedMessage.setVisible(false);
+        add(suspendedMessage);
+        add(new JSeparator());
+        JButton defaults = new JButton("Reset to Defaults");
         defaults.addActionListener(e -> {
-            if (JOptionPane.showConfirmDialog(this, "Reset all Interface Palette settings?", "Interface Palette",
+            if (JOptionPane.showConfirmDialog(this, "Reset all settings and clear individual colors?", "Interface Palette",
                 JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION)
             {
                 RuneliteColorPicker old = active;
@@ -122,6 +183,60 @@ final class PalettePanel extends PluginPanel
         add(check);
     }
 
+    private void subordinate(String title, String key, Supplier<Color> value, BooleanSupplier enabled)
+    {
+        JPanel row = new JPanel(new BorderLayout(3, 0));
+        row.setOpaque(false);
+        row.setBorder(BorderFactory.createEmptyBorder(2, 21, 2, 0));
+        JLabel label = new JLabel(title);
+        label.setForeground(Color.WHITE);
+        label.setFont(label.getFont().deriveFont(Font.PLAIN, 12f));
+        row.add(label, BorderLayout.CENTER);
+        ColorJButton button = colorButton(title, key, value, title);
+        row.add(button, BorderLayout.EAST);
+        readers.add(() -> {
+            row.setVisible(enabled.getAsBoolean());
+            display(button, value.get());
+        });
+        add(row);
+    }
+
+    private void shortcut(NeutralConfig c)
+    {
+        JPanel row = new JPanel(new BorderLayout(3, 0));
+        row.setOpaque(false);
+        JLabel name = new JLabel("Toggle Plugin");
+        name.setForeground(Color.WHITE);
+        row.add(name, BorderLayout.CENTER);
+        JButton key = new JButton();
+        key.setMargin(new Insets(3, 3, 3, 3));
+        key.setPreferredSize(new Dimension(94, 24));
+        key.setFocusable(true);
+        key.setToolTipText("Click and press a shortcut. Escape clears it. Toggles all palette changes.");
+        key.getAccessibleContext().setAccessibleName("Toggle Plugin");
+        Runnable refreshKey = () -> key.setText(c.toggle().equals(net.runelite.client.config.Keybind.NOT_SET)
+            ? "Not Set" : c.toggle().toString());
+        key.addActionListener(e -> { key.requestFocusInWindow(); key.setText("Press Key"); });
+        key.addFocusListener(new java.awt.event.FocusAdapter() {
+            public void focusLost(java.awt.event.FocusEvent e) { refreshKey.run(); }
+        });
+        key.addKeyListener(new java.awt.event.KeyAdapter() {
+            public void keyPressed(java.awt.event.KeyEvent e)
+            {
+                if (!key.getText().equals("Press Key")) return;
+                e.consume();
+                int code = e.getKeyCode();
+                if (code == 16 || code == 17 || code == 18 || code == 157 || code == 65406) return;
+                write.accept("toggle", code == java.awt.event.KeyEvent.VK_ESCAPE
+                    ? net.runelite.client.config.Keybind.NOT_SET : new net.runelite.client.config.Keybind(e));
+                refreshKey.run();
+            }
+        });
+        readers.add(refreshKey);
+        row.add(key, BorderLayout.EAST);
+        add(row);
+    }
+
     private void row(String title, String key, int rgb, BooleanSupplier enabled, Supplier<Color> value, String hint)
     {
         JPanel row = new JPanel(new BorderLayout(3, 0));
@@ -143,6 +258,18 @@ final class PalettePanel extends PluginPanel
         name.setToolTipText(hint);
         name.setLabelFor(check);
         row.add(name, BorderLayout.CENTER);
+        ColorJButton button = colorButton(title, key, value, hint);
+        row.add(button, BorderLayout.EAST);
+        readers.add(() -> {
+            check.setSelected(enabled.getAsBoolean());
+            name.setForeground(check.isSelected() ? Color.WHITE : new Color(176, 176, 176));
+            display(button, value.get());
+        });
+        add(row);
+    }
+
+    private ColorJButton colorButton(String title, String key, Supplier<Color> value, String hint)
+    {
         ColorJButton button = new ColorJButton("", value.get());
         button.setPreferredSize(new Dimension(68, 24));
         button.setMargin(new Insets(0, 1, 0, 1));
@@ -164,13 +291,7 @@ final class PalettePanel extends PluginPanel
             });
             dialog.setVisible(true);
         });
-        row.add(button, BorderLayout.EAST);
-        readers.add(() -> {
-            check.setSelected(enabled.getAsBoolean());
-            name.setForeground(check.isSelected() ? Color.WHITE : new Color(176, 176, 176));
-            display(button, value.get());
-        });
-        add(row);
+        return button;
     }
 
     private static void display(ColorJButton button, Color color)
@@ -183,6 +304,8 @@ final class PalettePanel extends PluginPanel
     void refresh()
     {
         readers.forEach(Runnable::run);
+        revalidate();
+        repaint();
     }
 
     void close()

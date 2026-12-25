@@ -1,24 +1,20 @@
 # <img src="icon.png" alt="" width="32" height="32"> Interface Palette
 
-Change six interface text colors independently. Match your bank to a resource pack, turn orange headings white, or adjust the background behind prayer descriptions.
+Turn orange headings white, match your bank to a resource pack, or give a favorite NPC its own menu color. A fresh install changes only orange to white.
 
 | Original colors | Custom palette |
 | --- | --- |
 | ![Account panel with orange labels and a red membership status](docs/before.png) | ![The same panel with blue labels and a white status](docs/after.png) |
 
-The example uses blue and white to show two independent replacements. A fresh install changes only orange to white.
+## Getting Started
 
-## Sidebar
+Click the **three gray lines** in the RuneLite sidebar and open **Interface Elements**. Each colored square shows the original color. Check a row, then click its hex value to choose a replacement. Uncheck it to restore the game color and keep your choice for later.
 
-<img src="docs/palette.png" alt="Interface Palette sidebar with six color rows, quest status protection, tooltip opacity, bank override and reset" width="208">
+| Default Settings | Status Indicators Enabled |
+| --- | --- |
+| <img src="docs/palette.png" width="212" alt="Default sidebar with Orange enabled"> | <img src="docs/status.png" width="212" alt="Expanded color settings for resource orbs, friends and diaries"> |
 
-*Sidebar preview with the default settings. The appearance of controls depends on your RuneLite theme.*
-
-## Start with one color
-
-Open **Interface Palette** from the three gray lines in the RuneLite sidebar. Expand **Interface Elements**. Each dot shows the original color family. Check the row to enable it, then click its color button to choose a replacement. Uncheck it to bring back the game color without losing your choice.
-
-If you prefer a quieter sidebar, turn off **Sidebar icon** under **Options**. You can turn it back on from the plugin settings gear.
+## Interface Elements
 
 | Color | Examples |
 | --- | --- |
@@ -29,28 +25,32 @@ If you prefer a quieter sidebar, turn off **Sidebar icon** under **Options**. Yo
 | Green | Spell names, enabled chat filters and positive status text |
 | Red | Disabled chat filters, warnings and unmet requirements |
 
-## Keep the information you rely on
+**Bank Override** gives bank labels, the divider, and supported bank menu names their own color. It takes priority over Orange even when Orange is off. Turn both off to restore the original bank heading and the red Bank Tags name.
 
-**Vanilla quest list colors** starts on. It preserves progress colors in the quest and Achievement Diary lists while allowing category headings and the journal pages themselves to use your palette. Turn it off to apply your colors to list progress too. Hover over Red or Green to see which status cues they can change.
+**Menu Hover** changes the highlighted action in standard right-click menus. Try the default lavender, `#B69BD9`. Scrollable menus and menus drawn by other plugins may look different.
 
-The bottom chat tabs follow matching color settings. Chat messages, private messages and the typing field keep their colors. Player menu entries are skipped. NPC names can change while their separately colored combat levels stay intact.
+**Overhead Chat** changes plain player speech above characters. It skips existing color formatting and leaves NPC dialogue alone. If another plugin colors a message first, its color stays. Chatbox messages, private messages and the typing field keep their colors.
 
-## Tooltips
+**Tooltips** changes pale game tooltip backgrounds, including prayer descriptions. Try light gray at 85% **Tooltip Opacity**. The lettering stays solid.
 
-Enable **Tooltips** under **Interface Elements** to customize pale yellow game tooltips such as prayer descriptions and bank help. Adjust **Tooltip opacity** to see through the background while keeping the text solid. Try a light gray at 85% for dark lettering.
+## Status Indicators
 
-RuneLite draws its brown item overlays separately. Its **Overlay color** setting affects multiple overlays. Interface Palette leaves that shared setting alone.
+Each category starts off. Enable one to reveal its colors in the sidebar. RuneLite’s settings gear always shows all rows.
 
-## Bank
+| Setting | What changes |
+| --- | --- |
+| Resource Orbs | **Full / Boosted** colors Hitpoints and Prayer at or above their base levels, plus run and special attack energy at 100%. Lower values, including zero, keep their usual colors. |
+| Friends List | Pick separate colors for **Offline**, **Different World** and **Same World**. Friend names stay unchanged. |
+| Achievement Diaries | **Not Started**, **In Progress** and **Completed** color area names and task counts together. Progress bars and locked entries keep their game colors. |
 
-Bank labels and the line between used and available slots follow **Orange**. Enable **Bank override** to pick an independent bank color, even when Orange is off. The whole Bank Tags heading follows that choice, including the custom name. With both Orange and Bank override off, the entire tag heading uses the usual bank orange. Item names in menus still follow the general palette.
+For quest list progress, search **quest text colour** in the game’s **All Settings**. The general palette still applies to supported quest journal text.
 
-## Change your mind?
+## Options
 
-**Reset to defaults** asks for confirmation before restoring this plugin's settings. Reset turns orange labels and custom bank headings white. Disable Interface Palette to return to the original colors, including the red Bank Tags name. Reopen an existing right-click menu to refresh it.
+- **Individual Recoloring** lets you Shift + right-click an item, NPC or object and select **Recolor**. If several targets are available, open the **Interface Palette** submenu. Use **Reset color** to remove one assignment. Individual colors take priority over bank and general colors. Variants with different IDs may need separate assignments. Player names are excluded.
+- **Toggle Plugin** assigns a hotkey to suspend and resume your palette without losing settings. Press Escape while binding to clear the shortcut.
+- **Sidebar Icon** hides or shows the three gray lines. Restore the icon from the RuneLite plugin settings gear.
 
-## Coverage
-
-The plugin matches specific text colors and tooltip fills. Artwork, stack-count sprites, overheads, independently drawn overlays and menu selection highlights can retain their original appearance. Other plugins that edit the same text may affect the result. No resource pack or external program is required.
+**Reset to Defaults** asks for confirmation and clears individual assignments. To see original colors temporarily, use the hotkey instead.
 
 Designed and field-tested by contxt. Implementation assistance from OpenAI Codex. For development and verification, see [REVIEW.md](REVIEW.md).
