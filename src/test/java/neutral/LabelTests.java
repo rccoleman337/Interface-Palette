@@ -24,6 +24,7 @@ public final class LabelTests
         boolean hidden, filled; int opacity;
         int child;
         Widget[] dynamic, fixed, nested;
+        String[] actions;
         String text = "";
         final Widget widget;
 
@@ -43,6 +44,7 @@ public final class LabelTests
                         case "getStaticChildren": return fixed;
                         case "getNestedChildren": return nested;
                         case "getTextColor": return color;
+                        case "getActions": return actions;
                         case "getText": return text;
                         case "setText": writes++; text = (String) args[0]; return proxy;
                         case "setTextColor": writes++; color = (Integer) args[0]; return proxy;
@@ -54,6 +56,7 @@ public final class LabelTests
 
     public static void main(String[] args)
     {
+        OverheadTests.run();
         Labels engine = new Labels();
         Palette white = new Palette(WHITE,-1,-1,-1,-1,false);
         Palette bankScope = new Palette(OLD,-1,-1,-1,-1,-1,-1,true,WHITE,100);
@@ -132,8 +135,11 @@ public final class LabelTests
             if (row.writes != 2 || row.color != OLD) throw new AssertionError("Stale row");
         check(true, "Restore all settings");
         additionalTests();
+        statusTests();
+        MenuTests.run();
         sweep();
         releaseTests();
+        bankTransitions();
         try { javax.swing.SwingUtilities.invokeAndWait(LabelTests::panelTests); }
         catch (Exception e) { throw new AssertionError(e); }
         System.out.println(checks + " checks passed");
@@ -213,7 +219,7 @@ public final class LabelTests
         check(box.color == 0xffffa0, "Disable tooltip color");
         String item = "<col=ff9040>Hammer";
         check(Menus.recolor(MenuAction.CC_OP,149<<16,item,bank).equals(item), "Backpack excluded");
-        check(Menus.recolor(MenuAction.CC_OP,InterfaceID.Bankmain.ITEMS,item,bank).equals(item), "Item names stay global");
+        check(Menus.recolor(MenuAction.CC_OP,InterfaceID.Bankmain.ITEMS,item,bank).equals("<col=ffffff>Hammer"), "Bank item override");
         check(Menus.recolor(MenuAction.EXAMINE_OBJECT,12<<16,"<col=ffff>Door",bank).equals("<col=ffff>Door"), "No world objects in bank mode");
         String[] value = {item};
         int[] identifier = {1};
@@ -313,13 +319,125 @@ public final class LabelTests
         check(quest.color==0xff00,"Chat descendants");
     }
 
+    private static void statusTests()
+    {
+        Labels engine = new Labels();
+        engine.status.hp = 99;
+        engine.status.prayer = 88;
+        engine.status.world = 420;
+        Palette p = Palette.read(new NeutralConfig() {
+            public boolean redEnabled(){ return true; }
+            public boolean greenEnabled(){ return true; }
+            public boolean blueEnabled(){ return true; }
+            public java.awt.Color blue(){ return java.awt.Color.GREEN; }
+            public boolean orbs(){ return true; }
+            public boolean friends(){ return true; }
+            public boolean diaries(){ return true; }
+            public java.awt.Color diaryActive(){ return new java.awt.Color(0xabaabb); }
+        });
+        int[] ids = {InterfaceID.Orbs.HEALTH_TEXT, InterfaceID.Orbs.PRAYER_TEXT,
+            InterfaceID.Orbs.RUNENERGY_TEXT, InterfaceID.Orbs.SPECENERGY_TEXT,
+            InterfaceID.OrbsNomap.HEALTH_TEXT, InterfaceID.OrbsOsm.PRAYER_TEXT, InterfaceID.OrbsOsmNomap.SPECENERGY_TEXT};
+        int[] max = {99,88,100,100,99,88,100};
+        for (int i=0;i<ids.length;i++)
+        {
+            Fake orb = new Fake(ids[i] >>> 16);
+            orb.child = ids[i]&65535;
+            Widget[] page = {orb.widget};
+            orb.text = Integer.toString(max[i]);
+            orb.color = 0xff00;
+            engine.update(page,p);
+            check(orb.color == WHITE,"Full " + i);
+            orb.text = Integer.toString(max[i]+1);
+            engine.update(page,p);
+            check(orb.color == WHITE,"Boosted " + i);
+            orb.text = Integer.toString(max[i]-1);
+            orb.color = 0x06fa00;
+            engine.update(page,p);
+            check(orb.color == 0x06fa00,"Native below full " + i);
+            orb.text = "0";
+            orb.color = 0xff0000;
+            engine.update(page,p);
+            check(orb.color == 0xff0000,"Native zero " + i);
+            orb.text = Integer.toString(max[i]);
+            orb.color = 0xff00;
+            engine.update(page,p);
+            engine.restore();
+            check(orb.color == 0xff00,"Restored " + i);
+        }
+        Fake friend = new Fake(InterfaceID.FRIENDS);
+        friend.child = InterfaceID.Friends.LIST & 65535;
+        friend.color = 0xcccccc;
+        Fake area = new Fake(InterfaceID.AREA_TASK);
+        area.child = 2;
+        area.text = "Ardougne";
+        area.color = 0xffff00;
+        Fake quest = new Fake(InterfaceID.QUESTLIST);
+        quest.child = 7;
+        quest.color = 0xff0000;
+        Fake page = new Fake(InterfaceID.QUESTJOURNAL_OVERVIEW);
+        page.text = "<col=000090>north of</col> <col=900000>Captain</col> <col=ff00>green</col>";
+        page.color = 0;
+        Widget[] rows = {friend.widget,area.widget,quest.widget,page.widget};
+        friend.text = "Offline";
+        engine.update(rows,p);
+        check(friend.color==0xff0000 && area.color==0xabaabb && quest.color==0xff0000,"Status priority");
+        friend.text = "World 302";
+        area.text = "28/42";
+        quest.color = 0xffff00;
+        engine.update(rows,p);
+        check(friend.color==0xffff00 && area.color==0xabaabb && quest.color==0xffff00,"Counters and transitions");
+        friend.text = "World 420";
+        quest.color = 0xff00;
+        engine.update(rows,p);
+        check(friend.color==0xff00 && quest.color==0xff00,"Current world and complete");
+        check(page.color == 0 && page.text.equals("<col=00ff00>north of</col> <col=ffffff>Captain</col> <col=ffffff>green</col>"),"Non-cascading dark journal inks");
+        quest.actions = new String[]{"Read journal:"};
+        for (int nativeColor : new int[]{OLD,0x0dc10d,0x9f9f9f,0xffffff,0})
+        {
+            quest.color = nativeColor;
+            engine.update(rows,p);
+            check(quest.color == nativeColor, "Native quest picker");
+        }
+        p.diaryNew = 0x123456;
+        p.diaryDone = 0xabcdef;
+        for (String name : new String[]{"Ardougne","0/42","42 / 42"})
+        {
+            area.text = name;
+            for (int stage : new int[]{0xff0000,0xffff00,0x0dc10d,0x9f9f9f})
+            {
+                area.color = stage;
+                engine.update(rows,p);
+                check(area.color == (stage == 0xff0000 ? p.diaryNew : stage == 0xffff00 ? p.diaryActive
+                    : stage == 0x0dc10d ? p.diaryDone : stage), "Diary stage "+stage);
+            }
+        }
+        friend.text = "Someone";
+        engine.update(rows,p);
+        check(friend.color == 0xcccccc,"Friend names protected");
+        engine.restore();
+        check(page.color == 0 && page.text.contains("000090"),"Restore journal");
+        Palette defaults = Palette.read(new NeutralConfig() {});
+        check(defaults.full == -1 && defaults.diaryNew == -1 && defaults.offline == -1,"Status defaults");
+        check(p.label(InterfaceID.Chatbox.LINE0, 0) == -1 && p.label(InterfaceID.PM_CHAT<<16,WHITE) == -1,"Black white chat guards");
+        check(p.label(InterfaceID.Orbs.HEALTH_TEXT,0xff0000)==-1,"No general orb replacement");
+    }
+
     private static void panelTests()
     {
         java.util.Map<String,Object> writes = new java.util.HashMap<>();
         PalettePanel panel = new PalettePanel(new NeutralConfig(){}, writes::put, null, () -> {});
+        int compact = panel.getPreferredSize().height;
+        PalettePanel expanded = new PalettePanel(new NeutralConfig() {
+            public boolean friends(){return true;}
+            public boolean orbs(){return true;}
+            public boolean diaries(){return true;}
+        }, writes::put, null, () -> {});
+        check(expanded.getPreferredSize().height > compact + 150, "Hidden controls reclaim space");
+        expanded.close();
         panel.setSize(208,480);
         panel.doLayout();
-        String[] keys = {"text","yellow","cyan","blue","green","red","tips","bank"};
+        String[] keys = {"text","yellow","cyan","blue","green","red","hover","overhead","tips","bank"};
         int i = 0;
         for (java.awt.Component child : panel.getComponents())
         {
@@ -330,30 +448,99 @@ public final class LabelTests
             }
             if (!(child instanceof javax.swing.JPanel)) continue;
             javax.swing.JPanel row = (javax.swing.JPanel)child;
+            if (row.getComponentCount() != 3)
+            {
+                if (row.getComponent(1) instanceof net.runelite.client.ui.components.ColorJButton)
+                    check(!row.isVisible(), "Inactive child hidden");
+                continue;
+            }
             row.doLayout();
             javax.swing.JCheckBox toggle = (javax.swing.JCheckBox)row.getComponent(0);
             javax.swing.JLabel label = (javax.swing.JLabel)row.getComponent(1);
             javax.swing.JButton color = (javax.swing.JButton)row.getComponent(2);
-            check(toggle.isSelected()==(i==0) && color.getText().equals("#FFFFFF")
+            check(toggle.isSelected()==(i==0) && color.getText().equals(i == 6 ? "#B69BD9" : "#FFFFFF")
                 && label.getLabelFor()==toggle && label.getWidth()>0 && !color.getBounds().intersects(toggle.getBounds()), "Palette row "+i);
+            if ("overhead".equals(keys[i]))
+            {
+                check(toggle.isEnabled() && color.isEnabled() && !toggle.getToolTipText().contains("retry"),
+                    "Overhead controls stay accessible");
+            }
             toggle.doClick(0);
             check(Boolean.valueOf(i!=0).equals(writes.get(keys[i]+"Enabled")), "Toggle "+keys[i]);
             i++;
         }
-        check(i==8 && Boolean.FALSE.equals(writes.get("questStatus")) && Boolean.FALSE.equals(writes.get("sidebar")) && writes.size()==10,"Independent switches");
+        check(i==10 && Boolean.TRUE.equals(writes.get("diaries")) && Boolean.FALSE.equals(writes.get("sidebar")) && writes.size()==15,"Independent switches");
         int count = panel.getComponentCount();
         javax.swing.JButton first = (javax.swing.JButton)panel.getComponent(0);
         first.doClick(0);
         javax.swing.JButton second = (javax.swing.JButton)panel.getComponent(1);
-        check(first.getText().contains("Interface Elements") && second.getText().contains("Options"), "Two sections");
+        check(first.getText().contains("Interface Elements") && second.getText().contains("Status Indicators"), "Status section");
         second.doClick(0);
-        check(panel.getComponentCount()==4 && ((javax.swing.JButton)panel.getComponent(3)).getText().equals("Reset to defaults"), "Reset always visible");
+        javax.swing.JButton third = (javax.swing.JButton)panel.getComponent(2);
+        check(third.getText().contains("Options"), "Options section");
+        third.doClick(0);
+        check(panel.getComponentCount()==6 && ((javax.swing.JButton)panel.getComponent(5)).getText().equals("Reset to Defaults"), "Reset always visible");
         first.doClick(0);
         second.doClick(0);
+        third.doClick(0);
         check(panel.getComponentCount()==count && panel.getComponent(1) instanceof javax.swing.JPanel, "Reopen in original order");
         panel.refresh();
         panel.close();
         check(PalettePanel.icon().getWidth()==16,"Toolbar icon");
+    }
+
+    private static void bankTransitions()
+    {
+        class Settings implements NeutralConfig
+        {
+            int flags, rgb = 0x123456;
+            public boolean textEnabled() { return (flags & 1) != 0; }
+            public boolean bankEnabled() { return (flags & 2) != 0; }
+            public java.awt.Color text() { return new java.awt.Color(0xff00aa); }
+            public java.awt.Color bank() { return new java.awt.Color(rgb); }
+        }
+        for (int start = 0; start < 4; start++)
+        for (int end = 0; end < 4; end++)
+        {
+            Settings config = new Settings();
+            Labels labels = new Labels();
+            Fake title = new Fake(InterfaceID.BANKMAIN), side = new Fake(InterfaceID.BANKSIDE);
+            Fake divider = new Fake(InterfaceID.BANKMAIN), backpack = new Fake(149);
+            title.child = InterfaceID.Bankmain.TITLE & 65535;
+            divider.child = InterfaceID.Bankmain.UNIVERSE_LINE4 & 65535;
+            divider.type = WidgetType.LINE;
+            Widget[] roots = {title.widget, divider.widget, side.widget, backpack.widget};
+            title.text = "Tag tab <col=ff0000>raids</col>";
+            for (int stage = 0; stage < 4; stage++)
+            {
+                config.flags = stage == 0 ? start : end;
+                if (stage == 2) config.rgb = 0x00ff00;
+                Palette p = Palette.read(config);
+                int orange = config.textEnabled() ? 0xff00aa : OLD;
+                int bank = config.bankEnabled() ? config.rgb : orange;
+                int span = config.flags == 0 ? 0xff0000 : bank;
+                if (stage == 3)
+                {
+                    title.text = "Tag tab <col=ff0000>raids</col>";
+                    title.color = divider.color = OLD;
+                }
+                for (int i = 0; i < 2; i++)
+                    if (p.inactive()) labels.restore(); else labels.update(roots,p);
+                check(title.color == bank && divider.color == bank && title.text.equals("Tag tab " +
+                    Palette.tag(span) + "raids</col>"), "Bank title and divider");
+                check(side.color == bank && backpack.color == orange, "Bank side and inventory scope");
+                for (int id : new int[]{InterfaceID.Bankmain.ITEMS,InterfaceID.BANKSIDE << 16})
+                for (int ink : new int[]{OLD,0xff9040,0xffb83f,0xff9800,0xff9933})
+                {
+                    String item = Palette.tag(ink) + "Blade";
+                    String expected = config.flags == 0 ? item : Palette.tag(bank) + "Blade";
+                    check(Menus.recolor(MenuAction.CC_OP,id,item,p).equals(expected),"Bank menu orange variants");
+                }
+            }
+            labels.restore();
+            check(title.color == OLD && side.color == OLD && divider.color == OLD &&
+                title.text.equals("Tag tab <col=ff0000>raids</col>"), "Restore bank on shutdown");
+        }
     }
 
     private static void releaseTests()
@@ -392,11 +579,11 @@ public final class LabelTests
         {
             engine.update(roots,choice);
             int expected = choice == blackBank ? 0 : choice == orangeRed ? 0xff0000 : choice == defaults ? WHITE : OLD;
-            check(title.color == expected && title.text.equals("Tag tab " + Palette.tag(expected) + "contracts</col>"), "Whole title follows heading through toggles");
+            check(title.color == expected && title.text.equals("Tag tab " + Palette.tag(choice.bankColor() < 0 ? 0xff0000 : expected) + "contracts</col>"), "Whole title follows heading through toggles");
         }
         title.text = original.replace("contracts","raids");
         engine.update(roots,off);
-        check(title.text.equals("Tag tab <col=ff981f>raids</col>"),"Switch tabs with all settings off");
+        check(title.text.equals("Tag tab <col=ff0000>raids</col>"),"Switch tabs with all settings off");
         engine.update(new Widget[]{null},off);
         check(title.text.equals(original.replace("contracts","raids")), "Restore closed bank");
         Fake self = new Fake(InterfaceID.COMBAT_INTERFACE);
@@ -448,6 +635,9 @@ public final class LabelTests
         check(tip.opacity==12 && tip.color==0xffffa0,"Restore transparency");
         check(palette.label(InterfaceID.Bankmain.TITLE,OLD)==0xc0ffee && palette.label(134<<16,OLD)==WHITE,"Separate bank color");
         check(palette.label(InterfaceID.Questlist.LIST,0xff0000)==-1 && palette.label(InterfaceID.Questlist.LIST,OLD)==WHITE,"Vanilla quest states");
+        check(palette.inline(InterfaceID.QuestjournalOverview.CONTENT_INNER,
+            "<col=0x800000>Captain Harlan</col> <col=00000080>north of</col>").equals(
+            "<col=ffffff>Captain Harlan</col> <col=ffffff>north of</col>"), "Extended ink tags");
         check(palette.label(InterfaceID.QuestjournalOverview.TITLE,0xff800000)==WHITE,"Signed red");
         check(palette.inline(InterfaceID.QuestjournalOverview.CONTENT_INNER,"<col=80>Fred</col> <col=800000>Lumbridge</col>").equals("<col=ffffff>Fred</col> <col=ffffff>Lumbridge</col>"),"Quest overview");
     }

@@ -11,6 +11,7 @@ final class Labels
     private final IdentityHashMap<Widget, Edit> edits = new IdentityHashMap<>();
     private final IdentityHashMap<Widget, Boolean> seen = new IdentityHashMap<>();
     private Palette palette;
+    final Status status = new Status();
 
     void update(Widget[] roots, Palette next)
     {
@@ -73,6 +74,40 @@ final class Labels
             e = null;
         }
         String value = type == WidgetType.TEXT ? w.getText() : null;
+        // Quest entries can be ANY user-selected RGB, including bank orange.
+        // The game assigns actions to entries, leaving section headers plain.
+        if (palette.questStatus && (id == InterfaceID.Questlist.LIST || id == InterfaceID.Questlist.TEXT_CONTAINER)
+            && w.getActions() != null)
+        {
+            release(w);
+            return;
+        }
+        if (type == WidgetType.TEXT && Status.special(id, palette))
+        {
+            // Re-evaluate values even if only the number changed this frame.
+            int color = w.getTextColor();
+            String raw = e != null && value != null && value.equals(e.output) ? e.input : value;
+            int source = e != null && color == e.applied ? e.original : color;
+            int target = status.color(id, raw, palette, source);
+            if (target == Palette.OFF)
+            {
+                release(w);
+                return;
+            }
+            if (e == null) edits.put(w, e = new Edit(id, type));
+            e.original = source;
+            e.applied = target;
+            if (color != target) w.setTextColor(target);
+            if (e.output == null || !e.output.equals(value) || e.lastTarget != target)
+            {
+                String out = Status.replaceTags(raw, target);
+                e.input = raw;
+                e.output = out;
+                e.lastTarget = target;
+                if (!out.equals(value)) w.setText(out);
+            }
+            return;
+        }
         // Our own combat tab is an ordinary label. Other levels retain threat colors.
         if (id != InterfaceID.CombatInterface.LEVEL && !Palette.tagTitle(id, value) && Palette.combatText(value))
         {
@@ -84,7 +119,7 @@ final class Labels
         {
             if (e != null) e.applied = Palette.OFF;
             int to = type == WidgetType.RECTANGLE ? (color == 0xffffa0 ? palette.tips : Palette.OFF)
-                : type == WidgetType.LINE ? (color == Palette.ORANGE ? palette.bankColor() : Palette.OFF)
+                : type == WidgetType.LINE ? (Palette.orangeInk(color) ? palette.bankColor() : Palette.OFF)
                 : palette.label(id, color);
             if (to != Palette.OFF && color != to)
             {
@@ -145,6 +180,7 @@ final class Labels
     {
         final int id, type;
         int oldOpacity, newOpacity = -1;
+        int lastTarget = -1;
         int original, applied = Palette.OFF;
         String input, output;
 
@@ -159,7 +195,7 @@ final class Labels
             if (w.getType() != type || w.getId() != id) return;
             if (newOpacity != -1 && w.getOpacity() == newOpacity) w.setOpacity(oldOpacity);
             if (applied != Palette.OFF && w.getTextColor() == applied) w.setTextColor(original);
-            if (output != null && output.equals(w.getText())) w.setText(input);
+            if (output != null && output.equals(w.getText()) && !output.equals(input)) w.setText(input);
         }
     }
 }

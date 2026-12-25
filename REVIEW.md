@@ -1,26 +1,22 @@
-# Interface Palette 0.5.2
+# 0.6.2 release candidate
 
-## Build and verify
+Extract the complete project to a fresh folder and open PowerShell beside gradlew.bat with a JDK 21 installation. Use a separate RuneLite profile for testing. Avoid running a second copy of Interface Palette from the Plugin Hub in the same development client.
 
-Use JDK 21. From the directory containing the Gradle wrapper, run `./gradlew clean build --no-build-cache` on Linux or macOS, or `.\gradlew.bat clean build --no-build-cache` in PowerShell. The project targets Java 11. The wrapper checks the Gradle 8.10 distribution against its pinned SHA-256.
+```powershell
+.\gradlew.bat clean build run
+```
 
-The local Gradle build runs `verifyLabels` as part of `check`. Look for **156 checks passed** and **BUILD SUCCESSFUL**. The tests exercise simulated widgets, menus and a Swing panel. They do not log in to the game. To launch the development client separately, use the wrapper's `run` task.
+The Gradle 8.10 wrapper runs verifyLabels during check and starts the development client with run. Use clean build alone for automated checks. The src/test directory includes the launcher and tests. Keep all project files together.
 
-The Plugin Hub uses its standard build. Run the local checks when preparing updates because the Hub replaces the project's Gradle scripts.
+## Regression checklist
 
-## Verification scope
+1. Confirm the three sidebar sections at normal and stretched sizes. Enable and disable each status category and look for gaps or clipping. Test the settings gear with the sidebar hidden. Check reset cancellation first. Use a disposable profile for confirmed reset.
+2. Set Orange to white, Blue to green, Green to white, and Red to lavender. Original blue should stay green. Check the two quest pages The Frozen Door and Mudfoot's Big Adventure for mixed dark ink, links and strikethroughs. Compare against the shortcut with the palette suspended.
+3. Compare HP, Prayer, run and special energy at full, boosted where possible, just below full and zero during regular play. Zero should match the game. Check chat messages, PMs, typing and colored boss warnings for unwanted changes.
+4. Use the native quest color picker, including orange, and try all friend states. Check Friends List names and world changes. Compare an incomplete and completed Achievement Diary area, including Ardougne. Verify the area name and count change together. Bars stay unchanged.
+5. Try Edit-tags, Remove-tag and bank item actions with Orange and Bank Override set differently. Check a tag title and divider, ordinary backpack names and tooltip opacity. Check menu hover on the first and last rows, with menu styling plugins both active and inactive. Verify clicks and menu swaps work normally.
+6. Shift + right-click a weapon in inventory, bank and equipment. Pick a color, reopen the menu and check persistence across a restart. Try Reset color. Check ground loot with Ground Items, an NPC with a combat level, scenery, stacked targets and an alternate NPC form. Individual entries should never change left-click actions.
+7. Bind the shortcut. Check suspend, resume, shortcut removal, plugin disable and world hopping. Try a normal message, a heart, red: and wave: prefixes and the other overhead plugin's Others toggle. Check both startup orders. Verify silent handoff and automatic recovery.
+8. Check frame time in a crowded area and test switching profiles. Capture the original and modified colors, menu context and enabled plugins if reporting unexpected behavior.
 
-- Automated tests exercise text and inline color replacements, filters, quest status, menu targets, bank titles, reset controls, opacity and restoration. A 1,000-row case checks repeated writes across 100 passes. It does not measure frame rate.
-- The author reported live checks of the six colors, chat exclusions, combat levels, quest and diary status, Bank Tags, disabling, settings persistence and performance. The screenshots show the same account panel under two settings, cropped above the account name.
-- The Java package and configuration group retain their earlier names to preserve saved preferences.
-
-## Review notes
-
-The six production Java files use RuneLite APIs and Swing. The plugin registers a sidebar, stores preferences through the RuneLite configuration manager and updates visible widgets and menu target strings. No direct network calls, file operations, external processes, input automation or extra runtime dependencies were found in the plugin code. The client launcher and simulated widgets are test-only.
-
-- Widget edits are restored only while the tracked ID, type and edited value still match. Menu restoration checks the entry identity, action, parameter, identifier and target text. A second plugin writing exactly the same value can be indistinguishable from the original edit.
-- Tooltip matching uses a filled rectangle with a specific pale yellow color. An unrelated rectangle with that fill can also match. Red and green replacements can obscure warnings. Those options start disabled.
-- The render handler walks visible widgets when a replacement is active. With all switches off it checks only the bank title to normalize the Bank Tags span. Disabling the plugin restores the original tag color.
-- The tests use several numeric widget IDs. Recheck those fixtures and the bank title prefix after upstream interface changes.
-
-Designed and live-tested by contxt with implementation and review assistance from OpenAI Codex.
+Automated checks use simulated widgets, players and menus, the RuneLite event bus and a headless sidebar. They cannot establish live widget IDs, menu renderer behavior or compatibility with every third-party plugin. Do not publish until live testing is complete.
