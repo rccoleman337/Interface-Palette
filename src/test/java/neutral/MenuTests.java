@@ -64,6 +64,14 @@ final class MenuTests
         menus.update(list, new Palette(-1,-1,-1,-1,-1,true));
         check(target.equals("<col=ff9040>Blade"));
         menus.restore(list);
+        type = MenuAction.CC_OP;
+        target = "";
+        option = "Enable <col=ff9040>Swap";
+        menus.update(list,p);
+        check(option.equals("Enable <col=abcdef>Swap"));
+        menus.restore(list);
+        check(option.equals("Enable <col=ff9040>Swap"));
+        option = "Wield";
         type = MenuAction.NPC_FIRST_OPTION;
         target = "<col=ffff00>Yama<col=ff0000> (level-666)";
         menus.update(list,p);
@@ -104,13 +112,24 @@ final class MenuTests
                 case "getMenu": return menu;
                 case "isMenuScrollable": return false;
                 case "getMouseCanvasPosition": return new Point(20,26);
-                case "drawOriginalMenu": check(option.equals("<col=b69bd9>Wield</col>")); return null;
+                case "drawOriginalMenu":
+                    if (type == MenuAction.RUNELITE) check(target.equals("<col=123456>Customizable XP drops settings</col>"));
+                    else check(option.equals("<col=b69bd9>Wield</col>"));
+                    return null;
                 default: throw new AssertionError(m);
             }
         });
         BeforeMenuRender e = new BeforeMenuRender();
-        new MenuHover().paint(client,e,0xb69bd9);
+        new MenuHover().paint(client,e,0xb69bd9,-1);
         check(e.isConsumed() && option.equals("Wield"));
+        type = MenuAction.RUNELITE;
+        param = InterfaceID.Orbs.XP_DROPS;
+        String raw = new net.runelite.client.menus.WidgetMenuOption("Import","Customizable XP drops settings",param).getMenuTarget();
+        target = raw;
+        option = "Import";
+        e = new BeforeMenuRender();
+        new MenuHover().paint(client,e,-1,0x123456);
+        check(e.isConsumed() && option.equals("Import") && raw.equals(target));
         check(MenuHover.hovered(0,0,125,80,4,5,25)==3);
         check(MenuHover.hovered(0,0,125,80,4,5,10)==-1);
     }

@@ -88,7 +88,7 @@ final class PalettePanel extends PluginPanel
         option("Orbs", "orbs", c::orbs, Help.ORBS);
         subordinate("Full / Boosted", "full", c::full, c::orbs, Help.FULL);
         add(new JSeparator());
-        option("Friends List", "friends", c::friends, Help.FRIENDS);
+        option("Player Status", "friends", c::friends, Help.FRIENDS);
         subordinate("Offline", "offline", c::offline, c::friends, Help.OFFLINE);
         subordinate("Different World", "otherWorld", c::otherWorld, c::friends, Help.OTHER_WORLD);
         subordinate("Same World", "sameWorld", c::sameWorld, c::friends, Help.SAME_WORLD);
@@ -102,7 +102,16 @@ final class PalettePanel extends PluginPanel
         subordinate("Not Started", "questNew", c::questNew, c::quests, Help.NOT_STARTED);
         subordinate("In Progress", "questActive", c::questActive, c::quests, Help.IN_PROGRESS);
         subordinate("Completed", "questDone", c::questDone, c::quests, Help.COMPLETED);
-        subordinate("Unavailable", "questUnavailable", c::questUnavailable, c::quests, Help.QUEST_UNAVAILABLE);
+        add(new JSeparator());
+        option("Collection Log", "collection", c::collection, Help.COLLECTION);
+        subordinate("Not Started", "collectionNew", c::collectionNew, c::collection, Help.NOT_STARTED);
+        subordinate("In Progress", "collectionActive", c::collectionActive, c::collection, Help.MILESTONE);
+        subordinate("Completed", "collectionDone", c::collectionDone, c::collection, Help.COMPLETED);
+        add(new JSeparator());
+        option("Combat Achievements", "combat", c::combat, Help.COMBAT);
+        subordinate("Not Started", "combatNew", c::combatNew, c::combat, Help.NOT_STARTED);
+        subordinate("In Progress", "combatActive", c::combatActive, c::combat, Help.MILESTONE);
+        subordinate("Completed", "combatDone", c::combatDone, c::combat, Help.COMPLETED);
         add(new JSeparator());
         option("Music Player", "music", c::music, Help.MUSIC);
         subordinate("Locked", "locked", c::locked, c::music, Help.LOCKED);

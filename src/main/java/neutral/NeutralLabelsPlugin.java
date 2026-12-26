@@ -25,7 +25,7 @@ import net.runelite.client.eventbus.EventBus;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
 
-@PluginDescriptor(name="Interface Palette", description="Recolor interface text, quest lists and journals, music tracks, bank tags, menus, overhead chat, orbs and tooltips")
+@PluginDescriptor(name="Interface Palette", description="Recolor interface text, quests, diaries, combat achievements, collection logs, progress bars, menus and tooltips")
 public class NeutralLabelsPlugin extends Plugin
 {
     @Inject private Client client;
@@ -33,6 +33,9 @@ public class NeutralLabelsPlugin extends Plugin
     static final float SPEECH_PRIORITY = -100f;
     private EventBus.Subscriber speechRenderer;
     @Inject private ClientThread clientThread;
+    @Inject private net.runelite.client.ui.overlay.OverlayManager overlays;
+    @Inject private net.runelite.client.ui.overlay.tooltip.TooltipManager tooltips;
+    private HoverHeadings headings;
     @Inject private NeutralConfig config;
     @Inject private ConfigManager manager;
     @Inject private ClientToolbar toolbar;
@@ -92,6 +95,11 @@ public class NeutralLabelsPlugin extends Plugin
         palette = Palette.read(config);
         suspended = false;
         keys.registerKeyListener(shortcut);
+        headings = new HoverHeadings(tooltips, () -> {
+            Palette current = palette;
+            return suspended ? null : current;
+        });
+        overlays.add(headings);
         speechRenderer = eventBus.register(BeforeRender.class, this::renderSpeech, SPEECH_PRIORITY);
         SwingUtilities.invokeLater(this::syncPanel);
     }
@@ -192,7 +200,7 @@ public class NeutralLabelsPlugin extends Plugin
     public void onBeforeMenuRender(BeforeMenuRender e)
     {
         Palette current = palette;
-        if (current != null && !suspended) menuHover.paint(client, e, current.hover);
+        if (current != null && !suspended) menuHover.paint(client, e, current.hover, current.orange);
     }
 
     @Provides
@@ -233,7 +241,7 @@ public class NeutralLabelsPlugin extends Plugin
             if (current.locked >= 0) labels.status.readMusic(client);
             if (current.questNew >= 0) labels.status.readQuests(client);
             if (current.inactive()) labels.restore();
-            else labels.update(client.getWidgetRoots(), current);
+            else labels.update(client.getWidgetRoots(), current, client);
         }
     }
 
@@ -252,6 +260,8 @@ public class NeutralLabelsPlugin extends Plugin
     protected void shutDown()
     {
         keys.unregisterKeyListener(shortcut);
+        if (headings != null) overlays.remove(headings);
+        headings = null;
         SwingUtilities.invokeLater(this::closeIndividual);
         palette = null;
         if (speechRenderer != null)

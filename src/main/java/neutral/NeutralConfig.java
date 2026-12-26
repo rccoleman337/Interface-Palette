@@ -123,7 +123,7 @@ public interface NeutralConfig extends Config
     @ConfigItem(keyName="full", name="    ↳ Full / Boosted", description=Help.FULL, section=STATUS, position=1)
     default Color full() { return Color.WHITE; }
 
-    @ConfigItem(keyName="friends", name="Friends List", description=Help.FRIENDS, section=STATUS, position=6)
+    @ConfigItem(keyName="friends", name="Player Status", description=Help.FRIENDS, section=STATUS, position=6)
     default boolean friends() { return false; }
 
     @ConfigItem(keyName="offline", name="    ↳ Offline", description=Help.OFFLINE, section=STATUS, position=7)
@@ -159,19 +159,35 @@ public interface NeutralConfig extends Config
     @ConfigItem(keyName="questDone", name="    ↳ Completed", description=Help.COMPLETED, section=STATUS, position=17)
     default Color questDone() { return new Color(0x0dc10d); }
 
-    @ConfigItem(keyName="questUnavailable", name="    ↳ Unavailable", description=Help.QUEST_UNAVAILABLE, section=STATUS, position=18)
-    default Color questUnavailable() { return new Color(0x9f9f9f); }
 
-    @ConfigItem(keyName="music", name="Music Player", description=Help.MUSIC, section=STATUS, position=19)
+    @ConfigItem(keyName="collection", name="Collection Log", description=Help.COLLECTION, section=STATUS, position=19)
+    default boolean collection() { return false; }
+    @ConfigItem(keyName="collectionNew", name="    \u21b3 Not Started", description=Help.NOT_STARTED, section=STATUS, position=20)
+    default Color collectionNew() { return new Color(0xff0000); }
+    @ConfigItem(keyName="collectionActive", name="    \u21b3 In Progress", description=Help.MILESTONE, section=STATUS, position=21)
+    default Color collectionActive() { return new Color(0xffff00); }
+    @ConfigItem(keyName="collectionDone", name="    \u21b3 Completed", description=Help.COMPLETED, section=STATUS, position=22)
+    default Color collectionDone() { return new Color(0x0dc10d); }
+
+    @ConfigItem(keyName="combat", name="Combat Achievements", description=Help.COMBAT, section=STATUS, position=23)
+    default boolean combat() { return false; }
+    @ConfigItem(keyName="combatNew", name="    \u21b3 Not Started", description=Help.NOT_STARTED, section=STATUS, position=24)
+    default Color combatNew() { return new Color(0x9f9f9f); }
+    @ConfigItem(keyName="combatActive", name="    \u21b3 In Progress", description=Help.MILESTONE, section=STATUS, position=25)
+    default Color combatActive() { return new Color(0xffff00); }
+    @ConfigItem(keyName="combatDone", name="    \u21b3 Completed", description=Help.COMPLETED, section=STATUS, position=26)
+    default Color combatDone() { return new Color(0x0dc10d); }
+
+    @ConfigItem(keyName="music", name="Music Player", description=Help.MUSIC, section=STATUS, position=30)
     default boolean music() { return false; }
 
-    @ConfigItem(keyName="locked", name="    \u21b3 Locked", description=Help.LOCKED, section=STATUS, position=20)
+    @ConfigItem(keyName="locked", name="    \u21b3 Locked", description=Help.LOCKED, section=STATUS, position=31)
     default Color locked() { return Color.RED; }
 
-    @ConfigItem(keyName="unlocked", name="    \u21b3 Unlocked", description=Help.UNLOCKED, section=STATUS, position=21)
+    @ConfigItem(keyName="unlocked", name="    \u21b3 Unlocked", description=Help.UNLOCKED, section=STATUS, position=32)
     default Color unlocked() { return new Color(0x0dc10d); }
 
-    @ConfigItem(keyName="playing", name="    \u21b3 Playing", description=Help.PLAYING, section=STATUS, position=22)
+    @ConfigItem(keyName="playing", name="    \u21b3 Playing", description=Help.PLAYING, section=STATUS, position=33)
     default Color playing() { return new Color(0x3ce6e6); }
 
     @ConfigItem(keyName="individual", name="Individual Recoloring", description=Help.INDIVIDUAL, section=OPTIONS, position=1)

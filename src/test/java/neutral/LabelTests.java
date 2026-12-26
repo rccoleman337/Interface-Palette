@@ -12,16 +12,18 @@ public final class LabelTests
     private static final int WHITE = 0xffffff, OLD = 0xff981f;
     private static int checks;
 
-    private static void check(boolean ok, String context)
+    static void check(boolean ok, String context)
     {
         if (!ok) throw new AssertionError(context);
         checks++;
     }
 
-    private static final class Fake
+    static final class Fake
     {
         int color = OLD, type = WidgetType.TEXT, writes;
+        int height = 5, width = 12;
         boolean hidden, filled; int opacity;
+        int x, y, sprite = -1; boolean tiled;
         int child;
         Widget[] dynamic, fixed, nested;
         String[] actions;
@@ -35,9 +37,17 @@ public final class LabelTests
                     switch (method.getName())
                     {
                         case "getId": return (group << 16) | child;
+                        case "getOriginalX": return x;
+                        case "getOriginalY": return y;
+                        case "getSpriteId": return sprite;
+                        case "setSpriteId": writes++; sprite = (Integer)args[0]; return proxy;
+                        case "getSpriteTiling": return tiled;
+                        case "getOriginalHeight": return height;
+                        case "getOriginalWidth": return width;
                         case "getOpacity": return opacity;
                         case "setOpacity": opacity = (Integer)args[0]; return proxy;
                         case "isFilled": return filled;
+                        case "isHidden":
                         case "isSelfHidden": return hidden;
                         case "getType": return type;
                         case "getChildren": return dynamic;
@@ -54,7 +64,7 @@ public final class LabelTests
         }
     }
 
-    private static Fake component(int id, int color, String text)
+    static Fake component(int id, int color, String text)
     {
         Fake f = new Fake(id >>> 16);
         f.child = id & 65535;
@@ -299,7 +309,6 @@ public final class LabelTests
             public java.awt.Color questNew() { return new java.awt.Color(1); }
             public java.awt.Color questActive() { return new java.awt.Color(2); }
             public java.awt.Color questDone() { return new java.awt.Color(3); }
-            public java.awt.Color questUnavailable() { return new java.awt.Color(4); }
         });
         check(!states.inactive(), "Quest List works alone");
         Fake entry = new Fake(InterfaceID.QUESTLIST), header = new Fake(InterfaceID.QUESTLIST);
@@ -313,7 +322,7 @@ public final class LabelTests
         {
             entry.color = original[i];
             labels.update(list,states);
-            check(entry.color == i+1 && header.color == OLD, "Quest state " + i);
+            check(entry.color == (i == 3 ? 1 : i+1) && header.color == OLD, "Quest state " + i);
         }
         labels.restore();
         check(entry.color == 0x9f9f9f, "Restore latest state");
@@ -430,6 +439,7 @@ public final class LabelTests
         bankTransitions();
         try { javax.swing.SwingUtilities.invokeAndWait(LabelTests::panelTests); }
         catch (Exception e) { throw new AssertionError(e); }
+        ProgressTests.run();
         System.out.println(checks + " checks passed");
     }
 
@@ -798,7 +808,7 @@ public final class LabelTests
             check(Boolean.valueOf(i!=0).equals(writes.get(keys[i]+"Enabled")), "Toggle "+keys[i]);
             i++;
         }
-        check(i==9 && Boolean.TRUE.equals(writes.get("diaries")) && Boolean.FALSE.equals(writes.get("sidebar")) && Boolean.TRUE.equals(writes.get("quests")) && Boolean.TRUE.equals(writes.get("music")) && writes.size()==19,"Independent switches");
+        check(i==9 && Boolean.TRUE.equals(writes.get("diaries")) && Boolean.FALSE.equals(writes.get("sidebar")) && Boolean.TRUE.equals(writes.get("quests")) && Boolean.TRUE.equals(writes.get("music")) && Boolean.TRUE.equals(writes.get("combat")) && Boolean.TRUE.equals(writes.get("collection")) && !writes.containsKey("bars") && writes.size()==21,"Independent switches");
         int count = panel.getComponentCount();
         String[] sections = {"Text Colors", "Tooltips", "Status Indicators", "Options"};
         javax.swing.JButton[] buttons = new javax.swing.JButton[4];

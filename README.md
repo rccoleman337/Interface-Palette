@@ -12,7 +12,7 @@ Click the **three gray lines** in the RuneLite sidebar and open **Text Colors**.
 
 | Default Settings | Tooltips and Status Indicators Enabled |
 | --- | --- |
-| <img src="docs/palette.png" width="212" alt="Default sidebar with Orange enabled"> | <img src="docs/status.png" width="212" alt="Expanded tooltips and color settings for orbs, friends, diaries, quests and music"> |
+| <img src="docs/palette.png" width="212" alt="Default sidebar with Orange enabled"> | <img src="docs/status.png" width="212" alt="Expanded tooltips and color settings for orbs, friends, diaries, quests, collections, combat achievements, progress bars and music"> |
 
 ## Text Colors
 
@@ -21,9 +21,11 @@ Click the **three gray lines** in the RuneLite sidebar and open **Text Colors**.
 | Orange | Your Combat Lvl, interface titles, item names, quest headings and bank controls |
 | Yellow | Skill numbers, NPC names, chat filters and journal headings |
 | Cyan | Object names such as bank booths and doors |
-| Blue | Quest journal directions and Show on Map links |
+| Blue | Quest journal directions, Show on Map links and typed bank or GE searches |
 | Green | Spell names, enabled chat filters and positive status text |
 | Red | Quest journal highlights, warnings, unmet requirements and disabled chat filters |
+
+RuneLite Item Stats uses **Orange** for bonus headings, **Green** for positive changes, **Yellow** for capped boosts and **Red** for losses when those colors are enabled. Nonstandard Item Stats colors stay in place. Pick distinct colors for gains and losses.
 
 ## Tooltips
 
@@ -33,7 +35,7 @@ Enable any combination of **Spellbook**, **Prayerbook** and **Others**. Each has
 | --- | --- |
 | Spellbook | Spell title, description, rune counts and panel background. Icons and borders keep their appearance. |
 | Prayerbook | Prayer descriptions and their backgrounds. |
-| Others | Bank capacity, the incinerator and other supported game panels with the same tooltip layout. Ordinary item hovers and right-click menus keep their own styling. |
+| Others | Bank capacity, the incinerator, skill and emote descriptions, and other supported game panels with the same tooltip layout. Ordinary item hovers and right-click menus keep their own styling. |
 
 Try a black spell background with lavender text at 50% background opacity and a white prayer background with black text at 85%. Pick contrasting colors for each panel. An enabled category overrides general text colors inside that tooltip. Uncheck it to return to normal palette behavior without losing your choices.
 
@@ -46,14 +48,22 @@ Each category starts off. Enable one to reveal its colors in the sidebar. RuneLi
 | Setting | What changes |
 | --- | --- |
 | Orbs | **Full / Boosted** colors Hitpoints and Prayer at or above their base levels, plus run and special attack energy at 100%. Lower values, including zero, keep their usual colors. |
-| Friends List | Pick separate colors for **Offline**, **Different World** and **Same World**. Friend names stay unchanged. |
-| Achievement Diaries | **Not Started**, **In Progress** and **Completed** color area names and task counts together. Progress bars and locked entries keep their game colors. |
-| Quest List | Choose colors for quest and miniquest names. **Not Started** (red), **In Progress** (yellow), **Completed** (green) and **Unavailable** (gray). |
+| Player Status | Choose **Offline**, **Different World** and **Same World**. World colors also apply to Friends Chat, Clan and Guest Clan. |
+| Achievement Diaries | **Not Started**, **In Progress** and **Completed** color area names and task counts together. Locked entries keep their game colors. Each filled segment follows its own diary tier. A finished tier can show **Completed** while the area is still **In Progress**. |
+| Quest List | Choose colors for quest and miniquest names. **Not Started** (red), **In Progress** (yellow), and **Completed** (green). |
+| Collection Log | **Not Started**, **In Progress** and **Completed** color Obtained counts and overview fractions. The overview fills match their counts. Completed entries also use **Completed** in the category list. Other list entries keep the normal heading color. |
+| Combat Achievements | Boss names, levels, tier titles, counts and segmented fills share a status color. Individual tasks use **Not Started** or **Completed**. |
 | Music Player | **Locked** and **Unlocked** color the track list. **Playing** colors the current track both above the list and in it. Unavailable tracks keep their native color. |
+
+The wide shaded bars always use **In Progress** from the category you are viewing, even when full. Try lavender for Combat Achievements and blue for Collection Log. The game controls the fill width, track, borders and text. Black and near-black selections retain a subtle charcoal highlight. Empty segments stay empty.
+
+Collection Log progress starts over at each rank. At 100 logged items you just earned Bronze. The bar fills toward Iron over the next 200 items, reaching halfway at 200/300.
+
+If you tested 0.6.8, the separate Progress Bars settings are retired. Your existing category colors now apply to their bars. **Orange** controls the active Collection Log tab and the active boss detail tab.
 
 Turn on **Music Player** to customize track names. With it off, names follow your in-game music colors, even if you change Red or Green. Keep your native track colors distinct so the plugin can tell the states apart.
 
-**Unavailable** recolors quests the game marks as unavailable, including previews of upcoming quests. The Quest List title, section headings, Completed and Quest Points totals still use **Orange**.
+Quest rows the game marks unavailable share **Not Started**. The Quest List title, section headings, Completed and Quest Points totals still use **Orange**.
 
 Quest List leaves your in-game settings intact. If two states share the same in-game color, the plugin leaves those names alone. Give them distinct colors in **All Settings** by searching for **quest text colour**.
 

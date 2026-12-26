@@ -26,13 +26,16 @@ final class Menus
     private static String recolor(MenuAction action, int param, String target, Palette p, Integer individual)
     {
         if (action == null || target == null || target.isEmpty() || target.charAt(0) != '<') return target;
+        if (param == InterfaceID.Orbs.XP_DROPS && p.orange != Palette.OFF
+            && target.equals("<col=ff9040>XP drops</col>"))
+            return Palette.tag(p.orange) + "XP drops</col>";
         String name = action.name();
         boolean widget = action == MenuAction.CC_OP || action == MenuAction.CC_OP_LOW_PRIORITY
             || name.startsWith("ITEM_") && name.endsWith("_OPTION")
             || name.equals("ITEM_USE") || name.equals("EXAMINE_ITEM")
             || action == MenuAction.WIDGET_TARGET || name.startsWith("WIDGET_") && name.endsWith("_OPTION");
         boolean bank = (Palette.bankWidget(param) && widget) || bankPlugin(action, param);
-        if (widget && (!p.accepts(param) || param >>> 16 == InterfaceID.FRIENDS
+        if (widget && (!p.accepts(param)
             || param >>> 16 == InterfaceID.QUESTLIST || param >>> 16 == InterfaceID.AREA_TASK
             || Status.isOrb(param))) return target;
         Matcher m = FIRST.matcher(target);
@@ -69,6 +72,22 @@ final class Menus
         return to == Palette.OFF || color == to ? target : Palette.tag(to) + target.substring(m.end());
     }
 
+    // Scripts 287 and 290 put the colored word in the action, leaving the target empty.
+    static String bankOption(String option, int ink)
+    {
+        if (ink == Palette.OFF || option == null) return option;
+        switch (option)
+        {
+            case "Enable <col=ff9040>Swap":
+            case "Enable <col=ff9040>Insert":
+            case "Enable <col=ff9040>Copy":
+            case "Enable <col=ff9040>Notes":
+            case "Disable <col=ff9040>Notes":
+                return option.replace("<col=ff9040>", Palette.tag(ink));
+            default: return option;
+        }
+    }
+
     private Palette lastPalette;
 
     boolean needsRefresh(Palette p)
@@ -84,13 +103,25 @@ final class Menus
         for (MenuEntry entry : entries)
         {
             String before = entry.getTarget();
+            if (Palette.bankWidget(entry.getParam1()) && (entry.getType() == MenuAction.CC_OP
+                || entry.getType() == MenuAction.CC_OP_LOW_PRIORITY))
+            {
+                String option = entry.getOption();
+                String adjusted = bankOption(option, p.bankColor());
+                if (adjusted != option)
+                {
+                    last.put(entry, new Change(entry, option, adjusted, true));
+                    entry.setOption(adjusted);
+                    continue;
+                }
+            }
             if (before == null || before.isEmpty()) continue;
             String key = p.individual.isEmpty() ? null : Assignments.key(entry);
             Integer custom = key == null ? null : p.individual.get(key);
             String after = recolor(entry.getType(), entry.getParam1(), before, p, custom);
             if (before != after)
             {
-                last.put(entry, new Change(entry, before, after));
+                last.put(entry, new Change(entry, before, after, false));
                 entry.setTarget(after);
             }
         }
@@ -107,7 +138,11 @@ final class Menus
         for (MenuEntry entry : current)
         {
             Change change = last.get(entry);
-            if (change != null && change.matches(entry)) entry.setTarget(change.before);
+            if (change != null && change.matches(entry))
+            {
+                if (change.option) entry.setOption(change.before);
+                else entry.setTarget(change.before);
+            }
         }
         last.clear();
         lastPalette = null;
@@ -118,8 +153,10 @@ final class Menus
         final String before, after;
         final MenuAction action;
         final int param, id;
-        Change(MenuEntry entry, String before, String after)
+        final boolean option;
+        Change(MenuEntry entry, String before, String after, boolean option)
         {
+            this.option = option;
             action = entry.getType();
             param = entry.getParam1();
             id = entry.getIdentifier();
@@ -131,7 +168,7 @@ final class Menus
         boolean matches(MenuEntry entry)
         {
             return entry.getType() == action && entry.getParam1() == param
-                && entry.getIdentifier() == id && after.equals(entry.getTarget());
+                && entry.getIdentifier() == id && after.equals(option ? entry.getOption() : entry.getTarget());
         }
     }
 }

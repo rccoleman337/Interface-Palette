@@ -38,7 +38,13 @@ final class Palette
     }
     int locked = OFF, unlocked = OFF, playing = OFF;
     int hover = OFF, full = OFF;
-    int questNew = OFF, questActive = OFF, questDone = OFF, questUnavailable = OFF;
+    int questNew = OFF, questActive = OFF, questDone = OFF;
+    int collectionNew = OFF;
+    int collectionActive = OFF;
+    int collectionDone = OFF;
+    int combatNew = OFF;
+    int combatActive = OFF;
+    int combatDone = OFF;
     int diaryNew = OFF, diaryActive = OFF, diaryDone = OFF;
     int offline = OFF, otherWorld = OFF, sameWorld = OFF;
     java.util.Map<String,Integer> individual = java.util.Collections.emptyMap();
@@ -111,12 +117,23 @@ final class Palette
             p.diaryActive = rgb(c.diaryActive());
             p.diaryDone = rgb(c.diaryDone());
         }
+        if (c.collection())
+        {
+            p.collectionNew = rgb(c.collectionNew());
+            p.collectionActive = rgb(c.collectionActive());
+            p.collectionDone = rgb(c.collectionDone());
+        }
+        if (c.combat())
+        {
+            p.combatNew = rgb(c.combatNew());
+            p.combatActive = rgb(c.combatActive());
+            p.combatDone = rgb(c.combatDone());
+        }
         if (c.quests())
         {
             p.questNew = rgb(c.questNew());
             p.questActive = rgb(c.questActive());
             p.questDone = rgb(c.questDone());
-            p.questUnavailable = rgb(c.questUnavailable());
         }
         if (c.friends())
         {
@@ -131,8 +148,7 @@ final class Palette
     boolean accepts(int id)
     {
         int group = id >>> 16;
-        return group != InterfaceID.IGNORE && group != InterfaceID.CHATCHANNEL_CURRENT
-            && group != InterfaceID.PM_CHAT && (group != InterfaceID.CHATBOX || tab(id));
+        return group != InterfaceID.PM_CHAT && (group != InterfaceID.CHATBOX || tab(id));
     }
 
     static boolean tab(int id)
@@ -178,7 +194,8 @@ final class Palette
     {
         return bank == OFF && orange == OFF && yellow == OFF && blue == OFF && cyan == OFF
             && green == OFF && red == OFF
-            && spell == Tooltip.NONE && prayer == Tooltip.NONE && other == Tooltip.NONE && locked == OFF && full == OFF && questNew == OFF && diaryNew == OFF && offline == OFF;
+            && spell == Tooltip.NONE && prayer == Tooltip.NONE && other == Tooltip.NONE && locked == OFF && full == OFF && questNew == OFF && diaryNew == OFF && offline == OFF
+            && collectionNew == OFF && combatNew == OFF;
     }
 
     static boolean journal(int group)
@@ -216,6 +233,14 @@ final class Palette
             if (r >= 64 && g <= r / 4 && b <= r / 4) return red;
             if (b >= 64 && r <= b / 4 && g <= b / 4) return blue;
         }
+        if (color == 0xffa82f && (group == InterfaceID.COLLECTION || group == InterfaceID.CA_BOSS))
+            return orange;
+        if ((color == 0xe6981f || color == 0xffb93f) && (group == InterfaceID.CLANS_SIDEPANEL || group == InterfaceID.CLANS_GUEST_SIDEPANEL))
+            return orange;
+        if (color == 0x0dc10d && (id == InterfaceID.ChatchannelCurrent.JOINLEAVE
+            || id == InterfaceID.ClansGuestSidepanel.SEARCH
+            || id == InterfaceID.ClansGuestSidepanel.CHAT || id == InterfaceID.ClansSidepanel.CHAT))
+            return green;
         if (orangeInk(color)) return bankWidget(id) ? bankColor() : orange;
         switch (color)
         {
@@ -284,7 +309,10 @@ final class Palette
         {
             int source = m.group(1) == null ? namedInk(m.group(2)) : Integer.parseUnsignedInt(m.group(1), 16);
             if (ink) source &= 0xffffff;
-            int replacement = bank != OFF && tagTitle(id, text) && m.start() == "Tag tab ".length()
+            // Only the fraction carries the progress tag. The label keeps its own ink.
+            int progress = id == InterfaceID.Collection.HEADER_TEXT && collectionNew != OFF
+                ? Progress.obtained(text, m.end(), source, this) : OFF;
+            int replacement = progress != OFF ? progress : bank != OFF && tagTitle(id, text) && m.start() == "Tag tab ".length()
                 ? bank : label(id, source);
             if (replacement == OFF || replacement == source) continue;
             if (out == null) out = new StringBuilder(text.length());

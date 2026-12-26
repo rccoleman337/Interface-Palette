@@ -41,7 +41,7 @@ final class Status
         if (matches != 1) return Palette.OFF;
         if (rgb == unstarted) return p.questNew;
         if (rgb == active) return p.questActive;
-        return rgb == complete ? p.questDone : p.questUnavailable;
+        return rgb == complete ? p.questDone : p.questNew;
     }
 
     private int musicLocked = 0xff0000, musicUnlocked = 0x0dc10d;
@@ -92,9 +92,15 @@ final class Status
         }
     }
 
+    static boolean roster(int id)
+    {
+        return id == InterfaceID.ChatchannelCurrent.LIST || id == InterfaceID.ClansSidepanel.PLAYERLIST
+            || id == InterfaceID.ClansGuestSidepanel.PLAYERLIST;
+    }
+
     static boolean special(int id, Palette p)
     {
-        return isOrb(id) || id == InterfaceID.Friends.LIST || (p.questStatus && id == InterfaceID.AreaTask.TASKBOX);
+        return isOrb(id) || roster(id) || id == InterfaceID.Friends.LIST || (p.questStatus && id == InterfaceID.AreaTask.TASKBOX);
     }
 
     private int maximum(int id)
@@ -152,13 +158,25 @@ final class Status
     int color(int id, String text, Palette p, int source)
     {
         if (text == null || text.isEmpty()) return -1;
+        // Scripts 1658 and 4399 use a separate W### column. A player may be named W301.
+        if (roster(id))
+        {
+            if (source == 0x0dc10d || source == 0xffff64)
+            {
+                if (!text.startsWith("W") || number(text.substring(1)) <= 0) return Palette.OFF;
+                return source == 0x0dc10d ? p.sameWorld : p.otherWorld;
+            }
+            return Palette.OFF;
+        }
         if (isOrb(id) && p.full < 0 || id == InterfaceID.Friends.LIST && p.offline < 0
             || id == InterfaceID.AreaTask.TASKBOX && p.diaryNew < 0) return -1;
         String plain = text.indexOf('<') < 0 ? text : text.replaceAll("<[^>]*>", "");
         plain = plain.replace('\u00a0', ' ').trim();
         if (id == InterfaceID.Friends.LIST)
         {
+            if (source == 0xffffff) return Palette.OFF;
             if (plain.equalsIgnoreCase("Offline")) return p.offline;
+            if (plain.startsWith("Classic ") && number(plain.substring(8)) > 0) return p.otherWorld;
             if (!plain.startsWith("World ")) return -1;
             int server = number(plain.substring(6));
             if (server <= 0 || world <= 0) return -1;
