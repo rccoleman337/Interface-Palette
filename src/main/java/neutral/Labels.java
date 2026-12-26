@@ -35,9 +35,26 @@ final class Labels
         }
     }
 
+    // Standard tooltips create sibling widgets under one component. Check the
+    // original fill even after our own color has been applied on earlier frames.
+    private int tooltipGroup(Widget[] group)
+    {
+        if (palette.other == Palette.Tooltip.NONE || group.length < 3) return -1;
+        Widget fill = group[0], border = group[1], text = group[2];
+        if (fill == null || fill.getType() != WidgetType.RECTANGLE || !fill.isFilled()
+            || border == null || border.getType() != WidgetType.RECTANGLE || border.isFilled()
+            || text == null || text.getType() != WidgetType.TEXT
+            || fill.getId() != border.getId() || fill.getId() != text.getId()) return -1;
+        Edit edit = edits.get(fill);
+        int color = fill.getTextColor();
+        if (edit != null && color == edit.applied) color = edit.original;
+        return color == 0xffffa0 ? fill.getId() : -1;
+    }
+
     private void visit(Widget[] group, boolean chatTree)
     {
         if (group == null) return;
+        int tooltip = tooltipGroup(group);
         for (Widget w : group)
         {
             if (w == null || seen.put(w, Boolean.TRUE) != null) continue;
@@ -52,9 +69,11 @@ final class Labels
             }
             int type = w.getType();
             boolean line = id == InterfaceID.Bankmain.UNIVERSE_LINE4 && type == WidgetType.LINE;
-            boolean tip = palette.tips != Palette.OFF && type == WidgetType.RECTANGLE && w.isFilled();
+            boolean tip = type == WidgetType.RECTANGLE
+                && palette.tooltip(id) != Palette.Tooltip.NONE
+                && w.isFilled();
             if ((line || tip || type == WidgetType.TEXT) && palette.accepts(id))
-                apply(w, id, type);
+                apply(w, id, type, id == tooltip);
             else release(w);
             if (!chat) visit(w.getChildren(), false);
             if (type == WidgetType.LAYER)
@@ -65,7 +84,7 @@ final class Labels
         }
     }
 
-    private void apply(Widget w, int id, int type)
+    private void apply(Widget w, int id, int type, boolean standardTip)
     {
         Edit e = edits.get(w);
         if (e != null && (e.type != type || e.id != id))
@@ -74,21 +93,23 @@ final class Labels
             e = null;
         }
         String value = type == WidgetType.TEXT ? w.getText() : null;
-        // Quest entries can be ANY user-selected RGB, including bank orange.
-        // The game assigns actions to entries, leaving section headers plain.
-        if (palette.questStatus && (id == InterfaceID.Questlist.LIST || id == InterfaceID.Questlist.TEXT_CONTAINER)
-            && w.getActions() != null)
-        {
-            release(w);
-            return;
-        }
-        if (type == WidgetType.TEXT && Status.special(id, palette))
+        // Only quest names have actions. Section headings share the list ID.
+        boolean quest = palette.questStatus && (id == InterfaceID.Questlist.LIST
+            || id == InterfaceID.Questlist.TEXT_CONTAINER) && w.getActions() != null;
+        boolean tooltipText = palette.tooltip(id) != Palette.Tooltip.NONE && (standardTip
+            || id == InterfaceID.Prayerbook.TOOLTIP || id == InterfaceID.Bankmain.TOOLTIP
+            || id == InterfaceID.MagicSpellbook.TOOLTIP);
+        boolean music = Status.musicName(id);
+        if (type == WidgetType.TEXT && (tooltipText || quest || music || Status.special(id, palette)))
         {
             // Re-evaluate values even if only the number changed this frame.
             int color = w.getTextColor();
             String raw = e != null && value != null && value.equals(e.output) ? e.input : value;
             int source = e != null && color == e.applied ? e.original : color;
-            int target = status.color(id, raw, palette, source);
+            int target = tooltipText ? palette.tooltip(id).text
+                : quest ? status.questColor(palette, source)
+                : music ? status.musicColor(id, palette, source)
+                : status.color(id, raw, palette, source);
             if (target == Palette.OFF)
             {
                 release(w);
@@ -98,9 +119,9 @@ final class Labels
             e.original = source;
             e.applied = target;
             if (color != target) w.setTextColor(target);
-            if (e.output == null || !e.output.equals(value) || e.lastTarget != target)
+            if (raw != null && !quest && !music && (e.output == null || !e.output.equals(value) || e.lastTarget != target))
             {
-                String out = Status.replaceTags(raw, target);
+                String out = tooltipText ? Status.tooltipText(raw, target) : Status.replaceTags(raw, target);
                 e.input = raw;
                 e.output = out;
                 e.lastTarget = target;
@@ -115,11 +136,40 @@ final class Labels
             return;
         }
         int color = w.getTextColor();
+        if (type == WidgetType.RECTANGLE)
+        {
+            // The spell summary uses a filled black layer and two unfilled borders.
+            boolean spell = id == InterfaceID.MagicSpellbook.TOOLTIP;
+            int source = e != null && color == e.applied ? e.original : color;
+            if (source != (spell ? 0 : 0xffffa0))
+            {
+                if (e != null) e.applied = Palette.OFF;
+                release(w);
+                return;
+            }
+            int target = palette.tooltip(id).background;
+            int opacity = palette.tooltip(id).transparency;
+            int old = w.getOpacity();
+            if (color == target && old == opacity) return;
+            if (e == null) edits.put(w, e = new Edit(id, type));
+            if (color != target)
+            {
+                e.original = source;
+                e.applied = target;
+                w.setTextColor(target);
+            }
+            if (old != opacity)
+            {
+                e.oldOpacity = old;
+                e.newOpacity = opacity;
+                w.setOpacity(opacity);
+            }
+            return;
+        }
         if (e == null || color != e.applied)
         {
             if (e != null) e.applied = Palette.OFF;
-            int to = type == WidgetType.RECTANGLE ? (color == 0xffffa0 ? palette.tips : Palette.OFF)
-                : type == WidgetType.LINE ? (Palette.orangeInk(color) ? palette.bankColor() : Palette.OFF)
+            int to = type == WidgetType.LINE ? (Palette.orangeInk(color) ? palette.bankColor() : Palette.OFF)
                 : palette.label(id, color);
             if (to != Palette.OFF && color != to)
             {
@@ -127,23 +177,6 @@ final class Labels
                 e.original = color;
                 e.applied = to;
                 w.setTextColor(to);
-            }
-        }
-        if (type == WidgetType.RECTANGLE)
-        {
-            boolean matched = color == 0xffffa0 || e != null && e.applied == color;
-            if (!matched)
-            {
-                release(w);
-                return;
-            }
-            int old = w.getOpacity();
-            if (old != palette.opacity)
-            {
-                if (e == null) edits.put(w, e = new Edit(id, type));
-                e.oldOpacity = old;
-                e.newOpacity = palette.opacity;
-                w.setOpacity(palette.opacity);
             }
         }
         if (type == WidgetType.TEXT)

@@ -25,7 +25,7 @@ import net.runelite.client.eventbus.EventBus;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
 
-@PluginDescriptor(name="Interface Palette", description="Customize interface colors, resource orbs, menu names, overhead chat and tooltips")
+@PluginDescriptor(name="Interface Palette", description="Recolor interface text, quest lists and journals, music tracks, bank tags, menus, overhead chat, orbs and tooltips")
 public class NeutralLabelsPlugin extends Plugin
 {
     @Inject private Client client;
@@ -88,6 +88,7 @@ public class NeutralLabelsPlugin extends Plugin
     @Override
     protected void startUp()
     {
+        TooltipUpgrade.run(manager);
         palette = Palette.read(config);
         suspended = false;
         keys.registerKeyListener(shortcut);
@@ -229,6 +230,8 @@ public class NeutralLabelsPlugin extends Plugin
             if (menus.needsRefresh(current) && client.isMenuOpen())
                 menus.update(client.getMenu().getMenuEntries(), current);
             if (current.full >= 0 || current.offline >= 0) labels.status.read(client);
+            if (current.locked >= 0) labels.status.readMusic(client);
+            if (current.questNew >= 0) labels.status.readQuests(client);
             if (current.inactive()) labels.restore();
             else labels.update(client.getWidgetRoots(), current);
         }

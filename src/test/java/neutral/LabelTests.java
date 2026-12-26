@@ -54,8 +54,296 @@ public final class LabelTests
         }
     }
 
+    private static Fake component(int id, int color, String text)
+    {
+        Fake f = new Fake(id >>> 16);
+        f.child = id & 65535;
+        f.color = color;
+        f.text = text;
+        return f;
+    }
+
+    private static void tooltipUpgradeTests()
+    {
+        java.util.Map<String,String> old = new java.util.HashMap<>();
+        old.put("tipsEnabled", "true");
+        old.put("tips", "-16777216");
+        old.put("opacity", "50");
+        old.put("tipTextEnabled", "true");
+        old.put("tipText", "-1784584");
+        old.put("spellTipEnabled", "false");
+        old.put("spellTipBackground", "-1");
+        old.put("otherTipOpacity", "75");
+        TooltipUpgrade.migrate(old::get,old::put);
+        for (String prefix : new String[]{"spellTip","prayerTip","otherTip"})
+        {
+            check("true".equals(old.get(prefix+"Enabled")), "Migrated " + prefix);
+            check("-16777216".equals(old.get(prefix+"Background")), "Background " + prefix);
+            check("-1784584".equals(old.get(prefix+"Text")), "Text " + prefix);
+            check((prefix.equals("otherTip") ? "75" : "50").equals(old.get(prefix+"Opacity")), "Opacity " + prefix);
+        }
+        old.put("spellTipEnabled", "false");
+        TooltipUpgrade.migrate(old::get,old::put);
+        check(old.get("spellTipEnabled").equals("false"), "Never overwrite later edits");
+        old.clear();
+        old.put("tipsEnabled", "true");
+        old.put("tips", "-16777216");
+        TooltipUpgrade.migrate(old::get,old::put);
+        check("-1".equals(old.get("otherTipText")), "Preserve former automatic white lettering");
+        old.clear();
+        old.put("tipTextEnabled", "true");
+        TooltipUpgrade.migrate(old::get,old::put);
+        check("84".equals(old.get("spellTipOpacity")) && "-96".equals(old.get("prayerTipBackground")),
+            "Approximate native fills for former text-only settings");
+        java.util.Map<Integer,String> sections = new java.util.TreeMap<>();
+        for (java.lang.reflect.Field f : NeutralConfig.class.getFields())
+        {
+            net.runelite.client.config.ConfigSection section = f.getAnnotation(net.runelite.client.config.ConfigSection.class);
+            if (section != null) sections.put(section.position(),section.name());
+        }
+        check(String.join(",",sections.values()).equals("Text Colors,Tooltips,Status Indicators,Options"), "Native section order");
+        java.util.Set<String> positions = new java.util.HashSet<>();
+        int sliders = 0;
+        for (java.lang.reflect.Method method : NeutralConfig.class.getDeclaredMethods())
+        {
+            net.runelite.client.config.ConfigItem item = method.getAnnotation(net.runelite.client.config.ConfigItem.class);
+            if (item == null || item.hidden()) continue;
+            check(positions.add(item.section()+"/"+item.position()), "Unique position for " + item.keyName());
+            check(item.description().length() <= 52 && !item.description().equals(item.name()),
+                "Brief contextual help for " + item.keyName());
+            if (item.keyName().endsWith("Opacity"))
+            {
+                sliders++;
+                check(item.section().equals(NeutralConfig.TOOLTIPS), "Only tooltip backgrounds have opacity");
+            }
+        }
+        check(sliders == 3, "Native opacity controls");
+    }
+
+    private static void spellAndMusicRegression()
+    {
+        Labels labels = new Labels();
+        Palette both = Palette.read(new NeutralConfig() {
+            public boolean spellTipEnabled(){return true;}
+            public java.awt.Color spellTipText(){return new java.awt.Color(0x252030);}
+            public int spellTipOpacity(){return 50;}
+            public boolean prayerTipEnabled(){return true;}
+            public java.awt.Color prayerTipText(){return new java.awt.Color(0xabcdef);}
+            public java.awt.Color prayerTipBackground(){return new java.awt.Color(0x303030);}
+            public int prayerTipOpacity(){return 0;}
+            public boolean otherTipEnabled(){return true;}
+            public java.awt.Color otherTipText(){return new java.awt.Color(0x252030);}
+            public java.awt.Color otherTipBackground(){return new java.awt.Color(0xe4c4f8);}
+            public int otherTipOpacity(){return 100;}
+            public boolean music(){return true;}
+            public java.awt.Color locked(){return new java.awt.Color(1);}
+            public java.awt.Color unlocked(){return new java.awt.Color(2);}
+            public java.awt.Color playing(){return new java.awt.Color(3);}
+        });
+        int spell = InterfaceID.MagicSpellbook.TOOLTIP;
+        Fake panel = component(spell,0,""), border = component(spell,3025699,"");
+        Fake other = component(spell-1,0,""), prayer = component(InterfaceID.Prayerbook.TOOLTIP,0xffffa0,"");
+        for (Fake f : new Fake[]{panel,border,other,prayer})
+        {
+            f.type = WidgetType.RECTANGLE;
+            f.filled = f != border;
+        }
+        panel.opacity = 42;
+        Fake name = component(spell, OLD, "Level 76: Resurrect Greater Ghost");
+        Fake info = component(spell,0xaf6a1a,"Calls upon a greater ghostly thrall");
+        Fake rune = component(spell,0xff00,"8143/1"), icon = component(spell,0,"");
+        icon.type = WidgetType.GRAPHIC;
+        Widget[] page = {panel.widget,border.widget,other.widget,prayer.widget,name.widget,info.widget,rune.widget,icon.widget};
+        labels.update(page,both);
+        check(panel.color == WHITE && panel.opacity == 128, "Translucent spell fill");
+        check(prayer.color == 0x303030 && prayer.opacity == 255, "Independent prayer opacity");
+        check(name.color == 0x252030 && info.color == name.color && rune.color == name.color, "Unified spell text");
+        check(icon.writes + border.writes + other.writes == 0, "Only filled tooltip background changes");
+        Palette only = Palette.read(new NeutralConfig() {
+            public boolean textEnabled(){return false;}
+            public boolean spellTipEnabled(){return true;}
+        });
+        labels.update(page,only);
+        check(!only.inactive() && panel.opacity == 0 && panel.color == WHITE, "Spell alone");
+        check(name.color == 0 && info.color == 0 && prayer.color == 0xffffa0, "Prayer resets while spell remains active");
+        labels.restore();
+        check(panel.opacity == 42 && panel.color == 0, "Original spell fill and transparency");
+
+        check(name.color == OLD && info.color == 0xaf6a1a && rune.color == 0xff00, "Spell colors restored");
+        Fake pray = component(InterfaceID.Prayerbook.TOOLTIP,0,"Protect from Magic");
+        String prompt = "Drag stacks of items to this<br>incinerator to destroy them.";
+        Fake bank = component(InterfaceID.Bankmain.TOOLTIP,0,prompt);
+        Fake outside = component(InterfaceID.Bankmain.ITEMS,0,"Lobster");
+        Fake unknown = component(42 << 16,0,"@red@Danger@clr_col@<br><col=00ff00>Ready</col>");
+        String tagged = unknown.text;
+        Fake fill = component(42 << 16,0xffffa0,""), edge = component(42 << 16,0,"");
+        fill.type = edge.type = WidgetType.RECTANGLE;
+        fill.filled = true;
+        Fake layer = component(42 << 16,0,"");
+        layer.type = WidgetType.LAYER;
+        layer.dynamic = new Widget[]{fill.widget,edge.widget,unknown.widget};
+        Widget[] tooltips = {layer.widget, pray.widget, bank.widget, outside.widget, name.widget, panel.widget};
+        labels.update(tooltips,both);
+        check(pray.color == 0xabcdef && bank.color == 0x252030 && name.color == 0x252030,
+            "Independent prayer and bank text");
+        check(bank.text.equals(prompt) && outside.writes == 0, "Keep bank line breaks and item text");
+        check(unknown.color == bank.color && fill.color == 0xe4c4f8 && fill.opacity == 0 && unknown.text.equals(
+            "<col=252030>Danger@clr_col@<br><col=252030>Ready</col>"), "Standard panel with inline colors");
+        int changes = unknown.writes;
+        labels.update(tooltips,both);
+        check(unknown.writes == changes && edge.writes == 0, "Stable panel with recolored fill");
+        bank.text = "New <col=ff0000>text</col>";
+        labels.update(tooltips,both);
+        check(bank.text.equals("New <col=252030>text</col>"), "Dynamic tooltip refresh");
+        Palette light = Palette.read(new NeutralConfig(){public boolean spellTipEnabled(){return true;}});
+        labels.update(tooltips,light);
+        check(name.color == 0 && panel.color == WHITE && light.orange == WHITE, "White on white conflict");
+        check(pray.color == 0 && bank.color == 0 && fill.color == 0xffffa0, "Other categories off");
+        Palette dark = Palette.read(new NeutralConfig(){
+            public boolean otherTipEnabled(){return true;}
+            public java.awt.Color otherTipBackground(){return java.awt.Color.BLACK;}
+            public java.awt.Color otherTipText(){return java.awt.Color.WHITE;}
+            public int otherTipOpacity(){return 25;}
+        });
+        labels.update(tooltips,dark);
+        check(panel.opacity == 42 && pray.color == 0 && bank.color == WHITE && fill.color == 0
+            && fill.opacity == 191, "Only Others uses dark fill and custom opacity");
+        labels.restore();
+        check(bank.text.equals("New <col=ff0000>text</col>") && unknown.text.equals(tagged)
+            && unknown.color == 0 && fill.color == 0xffffa0, "Restore exact latest content and fill");
+        fill.color = 0xdddddd;
+        labels.update(tooltips,both);
+        check(unknown.color == 0 && fill.color == 0xdddddd, "Different panel is not a tooltip");
+        labels.restore();
+        int row = InterfaceID.Music.JUKEBOX;
+        Fake track = component(row,0xff0000,"Ascent");
+        Fake current = component(InterfaceID.Music.NOW_PLAYING_TEXT,0x3ce6e6,"The Trade Parade");
+        Fake heading = component(InterfaceID.Music.NOW_PLAYING_TITLE,OLD,"Playing:");
+        Fake count = component(InterfaceID.Music.COUNT,OLD,"Unlocked: 664 / 868");
+        Fake unavailable = component(row,0x9f9f9f,"Unavailable");
+        Widget[] music = {track.widget,current.widget,heading.widget,count.widget,unavailable.widget};
+        labels.update(music,both);
+        check(track.color == 1 && current.color == 3 && unavailable.writes == 0, "Locked, playing and unavailable");
+        check(heading.color == WHITE && count.color == WHITE, "Orange music headings");
+        track.color = 0x0dc10d;
+        labels.update(music,both);
+        check(track.color == 2, "Unlock while open");
+        track.color = 0x3ce6e6;
+        labels.update(music,both);
+        check(track.color == 3, "Currently playing list entry");
+        track.color = WHITE;
+        labels.update(music,both);
+        check(track.color == WHITE, "Preserve hover");
+        track.color = 0x3ce6e6;
+        labels.update(music,both);
+        labels.restore();
+        check(track.color == 0x3ce6e6 && current.color == 0x3ce6e6, "Restore both playing labels");
+        Palette off = new Palette(WHITE,-1,-1,WHITE,WHITE,WHITE,-1,true);
+        track.color = 0xff0000;
+        labels.update(music,off);
+        check(track.color == 0xff0000, "General Red no longer masks music status");
+        labels.restore();
+        net.runelite.api.Client client = (net.runelite.api.Client) Proxy.newProxyInstance(
+            Widget.class.getClassLoader(), new Class<?>[]{net.runelite.api.Client.class},
+            (proxy, method, args) -> (int)args[0] == net.runelite.api.gameval.VarPlayerID.MUSIC_PLAYER_COLOUR_LOCKED
+                ? OLD + 1 : 0);
+        labels.status.readMusic(client);
+        track.color = OLD;
+        labels.update(music,both);
+        check(track.color == 1 && current.color == 3, "Native music overrides");
+        labels.restore();
+        check(track.color == OLD, "Restore native custom music");
+    }
+
+    private static void questRegression()
+    {
+        Labels labels = new Labels();
+        Palette ink = new Palette(WHITE, -1, 0xff0000, -1, -1, 0xb69bd9, -1, true);
+        Fake mud = new Fake(InterfaceID.QUESTJOURNAL_OVERVIEW);
+        Fake req = new Fake(InterfaceID.QUESTJOURNAL_OVERVIEW);
+        Fake book = new Fake(InterfaceID.QUESTJOURNAL);
+        String intro = "I can start this quest by talking to @qj_highlight@Captain Harlan "
+            + "@qj_normal@north of @qj_highlight@Lumbridge Castle@qj_normal@.";
+        String log = "<str>After helping Brother Aimeri</str><br>@qj_normal@I found a "
+            + "@qj_highlight@Tome of the Moon @qj_normal@within <col=800000>The Forthos Dungeon</col>"
+            + " @qj_normal@with @qj_highlight@4 @qj_normal@missing pages.";
+        mud.text = intro;
+        req.text = "@qj_highlight@None";
+        book.text = log;
+        mud.color = book.color = 0x80;
+        req.color = 0;
+        Widget[] pages = {mud.widget, req.widget, book.widget};
+        labels.update(pages, ink);
+        check(mud.text.equals("I can start this quest by talking to <col=b69bd9>Captain Harlan "
+            + "<col=ff0000>north of <col=b69bd9>Lumbridge Castle<col=ff0000>."), "Mudfoot introduction");
+        check(req.text.equals("<col=b69bd9>None"), "Named token without any HTML");
+        check(book.text.equals("<str>After helping Brother Aimeri</str><br><col=ff0000>I found a "
+            + "<col=b69bd9>Tome of the Moon <col=ff0000>within <col=b69bd9>The Forthos Dungeon</col>"
+            + " <col=ff0000>with <col=b69bd9>4 <col=ff0000>missing pages."), "In Search of Knowledge");
+        int writes = book.writes;
+        labels.update(pages, ink);
+        check(book.writes == writes && book.color == 0xff0000, "No repeated writes or cascading");
+        Palette blueOnly = new Palette(-1,-1,0x123456,-1,-1,true);
+        labels.update(pages, blueOnly);
+        check(mud.text.contains("@qj_highlight@Captain Harlan <col=123456>north of"), "Disabled red stays native");
+        check(req.text.equals("@qj_highlight@None"), "Disable red restores named token");
+        labels.restore();
+        check(mud.text.equals(intro) && book.text.equals(log) && book.color == 0x80, "Restore exact journal");
+        check(ink.inline(InterfaceID.QuestjournalOverview.CONTENT_INNER,"@qj_done@A@clr_col@@dbl@B@dre@C")
+            .equals("<col=b69bd9>A@clr_col@<col=ff0000>B<col=b69bd9>C"), "Preserve resets");
+        check(ink.inline(InterfaceID.Bankmain.TITLE, intro).equals(intro), "Named markers restricted to journal");
+
+        Palette states = Palette.read(new NeutralConfig() {
+            public boolean textEnabled() { return false; }
+            public boolean quests() { return true; }
+            public java.awt.Color questNew() { return new java.awt.Color(1); }
+            public java.awt.Color questActive() { return new java.awt.Color(2); }
+            public java.awt.Color questDone() { return new java.awt.Color(3); }
+            public java.awt.Color questUnavailable() { return new java.awt.Color(4); }
+        });
+        check(!states.inactive(), "Quest List works alone");
+        Fake entry = new Fake(InterfaceID.QUESTLIST), header = new Fake(InterfaceID.QUESTLIST);
+        entry.child = header.child = InterfaceID.Questlist.LIST & 65535;
+        entry.actions = new String[]{"View info:", "Read journal:"};
+        entry.text = "Sheep Shearer";
+        header.text = "Free Quests";
+        Widget[] list = {entry.widget,header.widget};
+        int[] original = {0xff0000,0xffff00,0x0dc10d,0x9f9f9f};
+        for (int i = 0; i < original.length; i++)
+        {
+            entry.color = original[i];
+            labels.update(list,states);
+            check(entry.color == i+1 && header.color == OLD, "Quest state " + i);
+        }
+        labels.restore();
+        check(entry.color == 0x9f9f9f, "Restore latest state");
+        int[] vars = new int[4];
+        net.runelite.api.Client client = (net.runelite.api.Client) Proxy.newProxyInstance(
+            Widget.class.getClassLoader(), new Class<?>[]{net.runelite.api.Client.class},
+            (proxy, method, args) -> vars[(int)args[0] - net.runelite.api.gameval.VarPlayerID.QUESTLIST_COLOUR_IN_PROGRESS]);
+        vars[1] = OLD + 1;
+        vars[2] = 1;
+        labels.status.readQuests(client);
+        entry.color = OLD;
+        labels.update(list, states);
+        check(entry.color == 1 && labels.status.questColor(states,0) == 3, "Native orange and black");
+        labels.update(list, ink);
+        check(entry.color == OLD && header.color == WHITE, "Toggle off preserves native orange names");
+        vars[0] = vars[1];
+        labels.status.readQuests(client);
+        labels.update(list, states);
+        check(entry.color == OLD, "Ambiguous native choices preserved");
+        check(ink.label(InterfaceID.Questlist.TITLE,OLD) == WHITE
+            && ink.label(InterfaceID.Questlist.COMPLETED,OLD) == WHITE
+            && ink.label(InterfaceID.Questlist.QUESTPOINTS,OLD) == WHITE, "Orange title and totals");
+        labels.restore();
+    }
+
     public static void main(String[] args)
     {
+        tooltipUpgradeTests();
+        spellAndMusicRegression();
+        questRegression();
         OverheadTests.run();
         Labels engine = new Labels();
         Palette white = new Palette(WHITE,-1,-1,-1,-1,false);
@@ -169,7 +457,13 @@ public final class LabelTests
             f.child = sample[1];
             f.color = sample[2];
             engine.update(new Widget[]{f.widget}, all);
-            check(f.color == WHITE, "Panel " + sample[0]);
+            boolean spellPanel = f.widget.getId() == InterfaceID.MagicSpellbook.TOOLTIP;
+            check(f.color == (spellPanel ? 0 : WHITE), "Panel " + sample[0]);
+            if (spellPanel)
+            {
+                engine.update(new Widget[]{f.widget}, new Palette(WHITE,-1,-1,-1,-1,true));
+                check(f.color == WHITE, "Orange controls the spell description with tooltips off");
+            }
             engine.restore();
             check(f.color == sample[2], "Exact original shade");
         }
@@ -258,7 +552,7 @@ public final class LabelTests
         NeutralConfig defaults = new NeutralConfig() {};
         Palette base = Palette.read(defaults);
         check(base.orange == WHITE && base.green == -1 && base.red == -1 && base.yellow == -1
-            && base.tips == -1 && base.cyan == -1 && base.blue == -1 && base.questStatus && base.bank == -1, "Opt-in defaults");
+            && base.other == Palette.Tooltip.NONE && base.spell == Palette.Tooltip.NONE && base.prayer == Palette.Tooltip.NONE && base.cyan == -1 && base.blue == -1 && base.questStatus && base.bank == -1, "Opt-in defaults");
         Palette all = new Palette(WHITE,0xaaaaaa,0x999999,0x888888,0x777777,0x666666,WHITE,false);
         Labels engine = new Labels();
         Fake header = new Fake(399), quest = new Fake(399), diary = new Fake(741), title = new Fake(741);
@@ -427,17 +721,46 @@ public final class LabelTests
     {
         java.util.Map<String,Object> writes = new java.util.HashMap<>();
         PalettePanel panel = new PalettePanel(new NeutralConfig(){}, writes::put, null, () -> {});
+        check(java.util.Arrays.stream(panel.getComponents()).filter(c -> c instanceof javax.swing.JSlider).count() == 3,
+            "Three independent tooltip opacity sliders");
         int compact = panel.getPreferredSize().height;
         PalettePanel expanded = new PalettePanel(new NeutralConfig() {
+            public boolean spellTipEnabled(){return true;}
+            public boolean prayerTipEnabled(){return true;}
+            public boolean otherTipEnabled(){return true;}
             public boolean friends(){return true;}
             public boolean orbs(){return true;}
             public boolean diaries(){return true;}
+            public boolean quests(){return true;}
+            public boolean music(){return true;}
         }, writes::put, null, () -> {});
         check(expanded.getPreferredSize().height > compact + 150, "Hidden controls reclaim space");
+        int index = 0;
+        for (java.awt.Component child : expanded.getComponents())
+        {
+            if (!(child instanceof javax.swing.JPanel)) continue;
+            javax.swing.JPanel row = (javax.swing.JPanel) child;
+            if (row.getComponentCount() != 2 || !(row.getComponent(1) instanceof net.runelite.client.ui.components.ColorJButton)) continue;
+            javax.swing.JLabel label = (javax.swing.JLabel) row.getComponent(0);
+            javax.swing.JButton picker = (javax.swing.JButton) row.getComponent(1);
+            check(label.getFont().getSize() >= 16 && label.getToolTipText() != null
+                && label.getToolTipText().equals(picker.getToolTipText()), "Subordinate help " + label.getText());
+        }
+        for (java.awt.Component child : expanded.getComponents())
+        {
+            if (!(child instanceof javax.swing.JSlider)) continue;
+            javax.swing.JSlider slider = (javax.swing.JSlider)child;
+            check(slider.isVisible(), "Enabled opacity visible");
+            slider.setValue(20 + index);
+            String key = new String[]{"spellTipOpacity", "prayerTipOpacity", "otherTipOpacity"}[index];
+            check(Integer.valueOf(20 + index).equals(writes.get(key)), "Slider writes " + key);
+            index++;
+        }
+        writes.clear();
         expanded.close();
         panel.setSize(208,480);
         panel.doLayout();
-        String[] keys = {"text","yellow","cyan","blue","green","red","hover","overhead","tips","bank"};
+        String[] keys = {"text","yellow","cyan","blue","green","red","bank","hover","overhead"};
         int i = 0;
         for (java.awt.Component child : panel.getComponents())
         {
@@ -458,8 +781,14 @@ public final class LabelTests
             javax.swing.JCheckBox toggle = (javax.swing.JCheckBox)row.getComponent(0);
             javax.swing.JLabel label = (javax.swing.JLabel)row.getComponent(1);
             javax.swing.JButton color = (javax.swing.JButton)row.getComponent(2);
-            check(toggle.isSelected()==(i==0) && color.getText().equals(i == 6 ? "#B69BD9" : "#FFFFFF")
+            check(toggle.isSelected()==(i==0) && color.getText().equals(i == 7 ? "#B69BD9" : "#FFFFFF")
                 && label.getLabelFor()==toggle && label.getWidth()>0 && !color.getBounds().intersects(toggle.getBounds()), "Palette row "+i);
+            check(label.getFont().getSize() >= 14 && label.getToolTipText().equals(toggle.getToolTipText())
+                && !label.getToolTipText().equals(color.getToolTipText()), "Readable row with distinct color help " + i);
+            javax.swing.ImageIcon icon = (javax.swing.ImageIcon)label.getIcon();
+            java.awt.image.BufferedImage swatch = (java.awt.image.BufferedImage)icon.getImage();
+            check(swatch.getWidth() == swatch.getHeight() && swatch.getRGB(0, 0) >>> 24 == 255
+                && swatch.getRGB(0, 0) == swatch.getRGB(9, 9), "Solid square swatch " + i);
             if ("overhead".equals(keys[i]))
             {
                 check(toggle.isEnabled() && color.isEnabled() && !toggle.getToolTipText().contains("retry"),
@@ -469,20 +798,18 @@ public final class LabelTests
             check(Boolean.valueOf(i!=0).equals(writes.get(keys[i]+"Enabled")), "Toggle "+keys[i]);
             i++;
         }
-        check(i==10 && Boolean.TRUE.equals(writes.get("diaries")) && Boolean.FALSE.equals(writes.get("sidebar")) && writes.size()==15,"Independent switches");
+        check(i==9 && Boolean.TRUE.equals(writes.get("diaries")) && Boolean.FALSE.equals(writes.get("sidebar")) && Boolean.TRUE.equals(writes.get("quests")) && Boolean.TRUE.equals(writes.get("music")) && writes.size()==19,"Independent switches");
         int count = panel.getComponentCount();
-        javax.swing.JButton first = (javax.swing.JButton)panel.getComponent(0);
-        first.doClick(0);
-        javax.swing.JButton second = (javax.swing.JButton)panel.getComponent(1);
-        check(first.getText().contains("Interface Elements") && second.getText().contains("Status Indicators"), "Status section");
-        second.doClick(0);
-        javax.swing.JButton third = (javax.swing.JButton)panel.getComponent(2);
-        check(third.getText().contains("Options"), "Options section");
-        third.doClick(0);
-        check(panel.getComponentCount()==6 && ((javax.swing.JButton)panel.getComponent(5)).getText().equals("Reset to Defaults"), "Reset always visible");
-        first.doClick(0);
-        second.doClick(0);
-        third.doClick(0);
+        String[] sections = {"Text Colors", "Tooltips", "Status Indicators", "Options"};
+        javax.swing.JButton[] buttons = new javax.swing.JButton[4];
+        for (int j = 0; j < sections.length; j++)
+        {
+            buttons[j] = (javax.swing.JButton)panel.getComponent(j);
+            check(buttons[j].getText().contains(sections[j]), sections[j]);
+            buttons[j].doClick(0);
+        }
+        check(panel.getComponentCount()==7 && ((javax.swing.JButton)panel.getComponent(6)).getText().equals("Reset to Defaults"), "Reset always visible");
+        for (javax.swing.JButton button : buttons) button.doClick(0);
         check(panel.getComponentCount()==count && panel.getComponent(1) instanceof javax.swing.JPanel, "Reopen in original order");
         panel.refresh();
         panel.close();
@@ -518,7 +845,7 @@ public final class LabelTests
                 Palette p = Palette.read(config);
                 int orange = config.textEnabled() ? 0xff00aa : OLD;
                 int bank = config.bankEnabled() ? config.rgb : orange;
-                int span = config.flags == 0 ? 0xff0000 : bank;
+                int span = config.bankEnabled() ? bank : 0xff0000;
                 if (stage == 3)
                 {
                     title.text = "Tag tab <col=ff0000>raids</col>";
@@ -562,10 +889,10 @@ public final class LabelTests
         check(title.text.contains("c0ffee"), "Bank Tags redrew title");
         Palette defaults = Palette.read(new NeutralConfig(){});
         engine.update(roots, defaults);
-        check(title.color == WHITE && title.text.equals("Tag tab <col=ffffff>contracts</col>"), "Reset while tab open");
+        check(title.color == WHITE && title.text.equals(original), "Reset while tab open");
         title.text = original.replace("contracts","level-99");
         engine.update(roots, defaults);
-        check(title.text.equals("Tag tab <col=ffffff>level-99</col>"), "Tag names are not combat levels");
+        check(title.text.equals("Tag tab <col=ff0000>level-99</col>"), "Tag names are not combat levels");
         engine.restore();
         check(title.color == OLD && title.text.equals(original.replace("contracts","level-99")), "Restore latest tab");
         title.text = original;
@@ -579,8 +906,21 @@ public final class LabelTests
         {
             engine.update(roots,choice);
             int expected = choice == blackBank ? 0 : choice == orangeRed ? 0xff0000 : choice == defaults ? WHITE : OLD;
-            check(title.color == expected && title.text.equals("Tag tab " + Palette.tag(choice.bankColor() < 0 ? 0xff0000 : expected) + "contracts</col>"), "Whole title follows heading through toggles");
+            check(title.color == expected && title.text.equals("Tag tab " + Palette.tag(choice == blackBank ? 0 : choice == redOnly ? 0x112233 : 0xff0000) + "contracts</col>"), "Bank tag follows Red unless overridden");
         }
+        for (int mask = 0; mask < 8; mask++)
+        {
+            int orange = (mask & 1) != 0 ? 0x654321 : -1;
+            int red = (mask & 2) != 0 ? 0x123456 : -1;
+            int override = (mask & 4) != 0 ? 0xb69bd9 : -1;
+            Palette combination = new Palette(orange,-1,-1,-1,-1,red,-1,true,override,100);
+            engine.update(roots, combination);
+            int prefix = override >= 0 ? override : orange >= 0 ? orange : OLD;
+            int tag = override >= 0 ? override : red >= 0 ? red : 0xff0000;
+            check(title.color == prefix && title.text.equals("Tag tab " + Palette.tag(tag) + "contracts</col>"),
+                "Independent bank colors " + mask);
+        }
+        engine.update(roots,off);
         title.text = original.replace("contracts","raids");
         engine.update(roots,off);
         check(title.text.equals("Tag tab <col=ff0000>raids</col>"),"Switch tabs with all settings off");

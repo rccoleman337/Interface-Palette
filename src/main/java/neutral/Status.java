@@ -3,15 +3,75 @@ package neutral;
 import java.util.regex.Pattern;
 import net.runelite.api.Client;
 import net.runelite.api.Skill;
+import net.runelite.api.gameval.VarPlayerID;
 import net.runelite.api.gameval.InterfaceID;
 
 final class Status
 {
     private static final Pattern TAG = Pattern.compile("(?i)<col=[0-9a-f]{1,8}>");
+    private static final Pattern TIP_COLORS = Pattern.compile(
+        "(?i)<col=(?:0x|#)?[0-9a-f]{1,8}>|@(?:red|gre|blu|yel|cya|mag|whi|bla|dre|dbl|dma|lre|or[1-4]|gr[1-3])@");
     private static final Pattern AREA = Pattern.compile(
         "(?i)Ardougne|Desert|Falador|Fremennik|Kandarin|Karamja|Kourend(?: (&|and) Kebos)?|Lumbridge(?: (&|and) Draynor)?|Morytania|Varrock|Western Provinces|Wilderness");
     private static final Pattern COUNT = Pattern.compile("[0-9]{1,3} */ *[0-9]{1,3}");
     int hp, prayer, world;
+
+    private int unstarted = 0xff0000, active = 0xffff00, complete = 0x0dc10d, unavailable = 0x9f9f9f;
+
+    // Quest list scripts store RGB + 1. Zero selects the built-in color.
+    private static int nativeColor(int setting, int fallback)
+    {
+        return setting > 0 && setting <= 0x1000000 ? setting - 1 : fallback;
+    }
+
+    void readQuests(Client client)
+    {
+        unstarted = nativeColor(client.getVarpValue(VarPlayerID.QUESTLIST_COLOUR_NOT_STARTED), 0xff0000);
+        active = nativeColor(client.getVarpValue(VarPlayerID.QUESTLIST_COLOUR_IN_PROGRESS), 0xffff00);
+        complete = nativeColor(client.getVarpValue(VarPlayerID.QUESTLIST_COLOUR_COMPLETED), 0x0dc10d);
+        unavailable = nativeColor(client.getVarpValue(VarPlayerID.QUESTLIST_COLOUR_UNAVAILABLE), 0x9f9f9f);
+    }
+
+    int questColor(Palette p, int source)
+    {
+        int rgb = source & 0xffffff;
+        // Don't guess when two native states have the same source color.
+        int matches = (rgb == unstarted ? 1 : 0) + (rgb == active ? 1 : 0)
+            + (rgb == complete ? 1 : 0) + (rgb == unavailable ? 1 : 0);
+        if (matches != 1) return Palette.OFF;
+        if (rgb == unstarted) return p.questNew;
+        if (rgb == active) return p.questActive;
+        return rgb == complete ? p.questDone : p.questUnavailable;
+    }
+
+    private int musicLocked = 0xff0000, musicUnlocked = 0x0dc10d;
+    private int musicPlaying = 0x3ce6e6, musicUnavailable = 0x9f9f9f;
+
+    static boolean musicName(int id)
+    {
+        return id == InterfaceID.Music.JUKEBOX || id == InterfaceID.Music.NOW_PLAYING_TEXT;
+    }
+
+    void readMusic(Client client)
+    {
+        musicLocked = nativeColor(client.getVarpValue(VarPlayerID.MUSIC_PLAYER_COLOUR_LOCKED), 0xff0000);
+        musicUnlocked = nativeColor(client.getVarpValue(VarPlayerID.MUSIC_PLAYER_COLOUR_UNLOCKED), 0x0dc10d);
+        musicPlaying = nativeColor(client.getVarpValue(VarPlayerID.MUSIC_PLAYER_COLOUR_PLAYING), 0x3ce6e6);
+        musicUnavailable = nativeColor(client.getVarpValue(VarPlayerID.MUSIC_PLAYER_COLOUR_UNAVAILABLE), 0x9f9f9f);
+    }
+
+    int musicColor(int id, Palette p, int source)
+    {
+        int rgb = source & 0xffffff;
+        if (id == InterfaceID.Music.NOW_PLAYING_TEXT)
+            return rgb == musicPlaying ? p.playing : Palette.OFF;
+        if (rgb == musicUnavailable) return Palette.OFF;
+        int matches = (rgb == musicLocked ? 1 : 0) + (rgb == musicUnlocked ? 1 : 0)
+            + (rgb == musicPlaying ? 1 : 0);
+        if (matches != 1) return Palette.OFF;
+        if (rgb == musicPlaying) return p.playing;
+        return rgb == musicLocked ? p.locked : p.unlocked;
+    }
 
     void read(Client client)
     {
@@ -63,6 +123,12 @@ final class Status
                 return 100;
             default: return 0;
         }
+    }
+
+    static String tooltipText(String value, int color)
+    {
+        if (value.indexOf('<') < 0 && value.indexOf('@') < 0) return value;
+        return TIP_COLORS.matcher(value).replaceAll(Palette.tag(color));
     }
 
     static String replaceTags(String value, int color)
